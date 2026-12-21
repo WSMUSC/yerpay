@@ -13,6 +13,7 @@ export const CURRENCIES = {
 export const CATEGORIES = {
   food: { label: "อาหาร", icon: "🍜" },
   cafe: { label: "คาเฟ่", icon: "☕" },
+  snack: { label: "ขนม", icon: "🍪" },
   stay: { label: "ที่พัก", icon: "🏨" },
   transport: { label: "เดินทาง", icon: "🚐" },
   activity: { label: "เที่ยว", icon: "🎟️" },
