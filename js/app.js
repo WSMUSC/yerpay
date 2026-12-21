@@ -6,7 +6,7 @@ import {
   formatMoney,
   fromMinorUnits,
   toMinorUnits,
-} from "./settlement.js?v=9";
+} from "./settlement.js?v=10";
 import {
   clearCloudExpenses,
   deleteCloudExpense,
@@ -19,7 +19,7 @@ import {
   setTripIdInUrl,
   subscribeToAllTrips,
   subscribeToTrip,
-} from "./cloud.js?v=9";
+} from "./cloud.js?v=10";
 import {
   GUEST_PALETTE,
   PERMANENT_MEMBERS,
@@ -30,7 +30,7 @@ import {
   saveState,
   uid,
   validateImportedTrip,
-} from "./storage.js?v=9";
+} from "./storage.js?v=10";
 
 const THAI_COLLATOR = new Intl.Collator("th");
 
@@ -149,6 +149,8 @@ const el = {
   expensesList: document.getElementById("expenses-list"),
 
   transfersList: document.getElementById("transfers-list"),
+  settleLockNotice: document.getElementById("settle-lock-notice"),
+  btnLockToSettle: document.getElementById("btn-lock-to-settle"),
   balancesList: document.getElementById("balances-list"),
   btnCopySummary: document.getElementById("btn-copy-summary"),
 
@@ -628,6 +630,13 @@ function renderExpensesList(trip, travelerById) {
 
 function renderSettle(trip, summary) {
   const styleMap = getTravelerStyleMap(trip);
+  const isLockedForSettle = trip.status === "closed";
+
+  el.settleLockNotice.classList.toggle(
+    "hidden",
+    isLockedForSettle || summary.transfers.length === 0
+  );
+
   if (summary.transfers.length === 0) {
     el.transfersList.innerHTML = `<div class="all-settled">เคลียร์ยอดครบทุกคนแล้ว ✓</div>`;
   } else {
@@ -640,13 +649,17 @@ function renderSettle(trip, summary) {
           </div>
           <div class="transfer-right">
             <span class="transfer-amt">${formatMoney(tr.amount, summary.currency)}</span>
-            <button
+            ${
+              isLockedForSettle
+                ? `<button
               class="btn-subtle"
               type="button"
               data-settle-from="${escapeHtml(tr.fromId)}"
               data-settle-to="${escapeHtml(tr.toId)}"
               data-settle-amt="${tr.amount}"
-            >โอนแล้ว</button>
+            >โอนแล้ว</button>`
+                : ""
+            }
           </div>
         </div>`
       )
@@ -903,6 +916,7 @@ function bindEvents() {
   el.btnModalNewTrip.addEventListener("click", createNewTripPrompt);
   el.btnToggleStatus.addEventListener("click", toggleTripStatus);
   el.btnReopenBanner.addEventListener("click", toggleTripStatus);
+  el.btnLockToSettle.addEventListener("click", toggleTripStatus);
 
   // Passcode modal backdrop & submit
   el.modalPasscode.addEventListener("click", (e) => {
@@ -947,7 +961,7 @@ function bindEvents() {
         el.modalPasscode.classList.add("hidden");
         el.modalSettings.classList.add("hidden");
         render();
-        showToast("ปิดทริปแล้ว (ดูได้อย่างเดียว)");
+        showToast("ล็อกการลงบิลแล้ว — โอนคืนได้เลย");
       }
     }
     pendingPasscodeAction = null;
@@ -1171,11 +1185,12 @@ function bindEvents() {
     }
   });
 
-  // Mark settlement paid
+  // Mark settlement paid (only allowed after logging is locked)
   el.transfersList.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-settle-from]");
     if (!btn) return;
     const trip = getActiveTrip();
+    if (trip.status !== "closed") return;
     const fromId = btn.dataset.settleFrom;
     const toId = btn.dataset.settleTo;
     const amount = parseFloat(btn.dataset.settleAmt);

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
   <div class="shell">
@@ -72,8 +72,8 @@
     <main id="tab-bills" class="panel active">
       <!-- Closed Trip Notice -->
       <div id="closed-banner" class="closed-banner hidden">
-        <span>ทริปนี้ปิดแล้ว (ดูยอดได้อย่างเดียว)</span>
-        <button id="btn-reopen-banner" class="text-btn strong" type="button">เปิดทริปอีกครั้ง</button>
+        <span>ล็อกการลงบิลแล้ว — โอนคืนได้ในหน้าสรุปยอด</span>
+        <button id="btn-reopen-banner" class="text-btn strong" type="button">เปิดลงบิลอีกครั้ง</button>
       </div>
 
       <!-- Tap-First Quick Add Composer -->
@@ -165,6 +165,10 @@
         <div class="card-head">
           <span class="section-label">ยอดที่ต้องโอน</span>
           <button id="btn-copy-summary" class="text-btn strong" type="button">คัดลอกส่งแชท</button>
+        </div>
+        <div id="settle-lock-notice" class="lock-notice hidden">
+          <span>ยังเปิดลงบิลอยู่ — ล็อกบิลก่อนเริ่มโอน</span>
+          <button id="btn-lock-to-settle" class="btn-subtle" type="button">ล็อกบิลเพื่อโอน</button>
         </div>
         <div id="transfers-list" class="transfers-list"></div>
       </section>
@@ -298,6 +302,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=9"></script>
+  <script type="module" src="js/app.js?v=10"></script>
 </body>
 </html>
