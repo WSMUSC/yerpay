@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <div class="shell">
@@ -99,11 +99,12 @@
         <!-- Category Quick Chips (tap instead of typing!) -->
         <div class="block">
           <div id="category-chips" class="chip-row">
-            <button type="button" class="chip active" data-cat="food">🍜 อาหาร</button>
             <button type="button" class="chip" data-cat="snack">🍪 ขนม</button>
-            <button type="button" class="chip" data-cat="stay">🏨 ที่พัก</button>
+            <button type="button" class="chip" data-cat="drink">🧋 เครื่องดื่ม</button>
             <button type="button" class="chip" data-cat="transport">🚐 เดินทาง</button>
+            <button type="button" class="chip" data-cat="stay">🏨 ที่พัก</button>
             <button type="button" class="chip" data-cat="activity">🎟️ เที่ยว</button>
+            <button type="button" class="chip active" data-cat="food">🍜 อาหาร</button>
             <button type="button" class="chip" data-cat="other">🛍️ อื่นๆ</button>
           </div>
           <input
@@ -266,6 +267,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=5"></script>
+  <script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>

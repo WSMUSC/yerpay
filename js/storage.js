@@ -8,12 +8,12 @@ const STORAGE_KEY = "yerpay_state_v2";
 
 export const PERMANENT_MEMBERS = [
   { id: "m_keen",    name: "คีน",      color: "#dc2626", bg: "#fee2e2", ink: "#991b1b" },
-  { id: "m_ing",     name: "อิง",      color: "#0891b2", bg: "#cffafe", ink: "#155e75" },
-  { id: "m_nara",    name: "ณารา",    color: "#d97706", bg: "#fef3c7", ink: "#92400e" },
   { id: "m_singmei", name: "ซิงเหม่ย", color: "#16a34a", bg: "#dcfce7", ink: "#166534" },
+  { id: "m_nara",    name: "ณารา",    color: "#d97706", bg: "#fef3c7", ink: "#92400e" },
   { id: "m_nana",    name: "นาน่า",    color: "#2563eb", bg: "#dbeafe", ink: "#1e40af" },
-  { id: "m_ai",      name: "อัยย์",    color: "#9333ea", bg: "#f3e8ff", ink: "#6b21a8" },
   { id: "m_yiwa",    name: "ยิหว๋า",   color: "#ec4899", bg: "#fce7f3", ink: "#9d174d" },
+  { id: "m_ai",      name: "อัยย์",    color: "#9333ea", bg: "#f3e8ff", ink: "#6b21a8" },
+  { id: "m_ing",     name: "อิง",      color: "#0891b2", bg: "#cffafe", ink: "#155e75" },
 ];
 
 export const GUEST_PALETTE = [

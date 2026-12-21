@@ -11,11 +11,12 @@ export const CURRENCIES = {
 };
 
 export const CATEGORIES = {
-  food: { label: "อาหาร", icon: "🍜" },
   snack: { label: "ขนม", icon: "🍪" },
-  stay: { label: "ที่พัก", icon: "🏨" },
+  drink: { label: "เครื่องดื่ม", icon: "🧋" },
   transport: { label: "เดินทาง", icon: "🚐" },
+  stay: { label: "ที่พัก", icon: "🏨" },
   activity: { label: "เที่ยว", icon: "🎟️" },
+  food: { label: "อาหาร", icon: "🍜" },
   other: { label: "อื่นๆ", icon: "🛍️" },
   settlement: { label: "โอนคืน", icon: "💸" },
 };

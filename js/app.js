@@ -32,6 +32,12 @@ import {
   validateImportedTrip,
 } from "./storage.js";
 
+const THAI_COLLATOR = new Intl.Collator("th");
+
+function sortTravelersAlpha(travelers) {
+  return [...(travelers || [])].sort((a, b) => THAI_COLLATOR.compare(a.name, b.name));
+}
+
 const PERMANENT_BY_ID = new Map(PERMANENT_MEMBERS.map((m) => [m.id, m]));
 const PERMANENT_BY_NAME = new Map(PERMANENT_MEMBERS.map((m) => [m.name, m]));
 
@@ -316,6 +322,9 @@ function resetComposerForTrip(trip, { keepMode = false } = {}) {
 
 function render() {
   const trip = getActiveTrip();
+  if (trip.travelers && trip.travelers.length > 1) {
+    trip.travelers = sortTravelersAlpha(trip.travelers);
+  }
   const isClosed = trip.status === "closed";
 
   // Header switcher button
@@ -1167,6 +1176,7 @@ function bindEvents() {
     }
     const newPerson = { id: uid("p"), name };
     trip.travelers.push(newPerson);
+    trip.travelers = sortTravelersAlpha(trip.travelers);
     selectedSplitIds.add(newPerson.id);
     exactDraft[newPerson.id] = "";
     el.inputNewMember.value = "";
@@ -1208,6 +1218,7 @@ function bindEvents() {
       const m = PERMANENT_BY_ID.get(id);
       if (m) {
         trip.travelers.push({ id: m.id, name: m.name });
+        trip.travelers = sortTravelersAlpha(trip.travelers);
         selectedSplitIds.add(m.id);
         sharesDraft[m.id] = 1;
         exactDraft[m.id] = "";
