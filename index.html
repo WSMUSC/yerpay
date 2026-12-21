@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <div class="shell">
@@ -28,8 +28,8 @@
       </div>
       <div class="header-actions">
         <button id="btn-trips-list" class="trip-switcher-btn" type="button" aria-label="ดูทริปทั้งหมด">
+          <span id="current-trip-symbol" class="trip-symbol" aria-hidden="true">🟢</span>
           <span id="current-trip-label">ทริปนี้</span>
-          <span id="current-trip-closed-dot" class="closed-tag hidden">ปิด</span>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
         <button id="btn-share-trip" class="icon-btn" type="button" title="แชร์ลิงก์ทริปให้เพื่อน" aria-label="แชร์ลิงก์ทริป">
@@ -358,6 +358,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=12"></script>
+  <script type="module" src="js/app.js?v=13"></script>
 </body>
 </html>

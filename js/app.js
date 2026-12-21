@@ -6,7 +6,7 @@ import {
   formatMoney,
   fromMinorUnits,
   toMinorUnits,
-} from "./settlement.js?v=12";
+} from "./settlement.js?v=13";
 import {
   clearCloudExpenses,
   deleteCloudExpense,
@@ -19,7 +19,7 @@ import {
   setTripIdInUrl,
   subscribeToAllTrips,
   subscribeToTrip,
-} from "./cloud.js?v=12";
+} from "./cloud.js?v=13";
 import {
   GUEST_PALETTE,
   PERMANENT_MEMBERS,
@@ -30,7 +30,7 @@ import {
   saveState,
   uid,
   validateImportedTrip,
-} from "./storage.js?v=12";
+} from "./storage.js?v=13";
 
 const THAI_COLLATOR = new Intl.Collator("th");
 
@@ -98,8 +98,8 @@ let pendingSettlement = null; // { fromId, toId, fromName, toName, amount, slipD
 const el = {
   syncPill: document.getElementById("sync-pill"),
   btnTripsList: document.getElementById("btn-trips-list"),
+  currentTripSymbol: document.getElementById("current-trip-symbol"),
   currentTripLabel: document.getElementById("current-trip-label"),
-  currentTripClosedDot: document.getElementById("current-trip-closed-dot"),
   btnShareTrip: document.getElementById("btn-share-trip"),
   btnSettings: document.getElementById("btn-settings"),
 
@@ -215,12 +215,31 @@ function persist() {
   saveState(state);
 }
 
+function getTripStatusInfo(trip) {
+  const hasExpenses = Array.isArray(trip.expenses) && trip.expenses.length > 0;
+  const summary = hasExpenses ? calculateTripSummary(trip) : null;
+  const remaining = summary ? summary.transfers.length : (trip.remainingTransfers ?? 0);
+  const expCount = summary ? summary.expenseCount : (trip.expenseCount ?? 0);
+
+  if (trip.status !== "closed") {
+    return { symbol: "🟢", label: "เปิดอยู่", cls: "open", title: "เปิดลงบิลอยู่" };
+  }
+  if (remaining > 0) {
+    return { symbol: "⏳", label: `รอโอน ${remaining}`, cls: "pending", title: `ล็อกบิลแล้ว · รอโอน ${remaining} ยอด` };
+  }
+  if (expCount > 0) {
+    return { symbol: "✅", label: "โอนครบ", cls: "settled", title: "ปิดทริปและโอนครบแล้ว" };
+  }
+  return { symbol: "🔒", label: "ปิดแล้ว", cls: "settled", title: "ปิดทริปแล้ว" };
+}
+
 async function syncTripMetaToCloud(trip) {
   if (!isCloudEnabled() || !trip) return;
   try {
     const summary = calculateTripSummary(trip);
     trip.totalSpent = summary.totalSpent;
     trip.expenseCount = summary.expenseCount;
+    trip.remainingTransfers = summary.transfers.length;
     await saveTripMeta(trip);
   } catch (err) {
     console.error("Cloud sync error:", err);
@@ -362,8 +381,10 @@ function render() {
   const isClosed = trip.status === "closed";
 
   // Header switcher button
+  const statusInfo = getTripStatusInfo(trip);
+  el.currentTripSymbol.textContent = statusInfo.symbol;
+  el.currentTripSymbol.title = statusInfo.title;
   el.currentTripLabel.textContent = trip.name;
-  el.currentTripClosedDot.classList.toggle("hidden", !isClosed);
 
   // Show member setup screen until user picks members & starts the trip
   const needsSetup = !trip.ready || trip.travelers.length < 2;
@@ -792,17 +813,21 @@ function renderTripsModal() {
       )
       .join("");
 
+    const statusInfo = getTripStatusInfo(t);
     return `
       <button type="button" class="trip-card-btn ${isCurrent ? "is-active" : ""} ${isClosed ? "is-closed" : ""}" data-select-trip="${escapeHtml(t.id)}">
         <div class="trip-card-left">
-          <div class="trip-card-name">${escapeHtml(t.name)}</div>
+          <div class="trip-card-name">
+            <span class="trip-symbol" title="${escapeHtml(statusInfo.title)}">${statusInfo.symbol}</span>
+            <span>${escapeHtml(t.name)}</span>
+          </div>
           <div class="trip-card-dots">
             ${dotsHtml || `<span class="trip-card-meta">ยังไม่เลือกสมาชิก</span>`}
           </div>
         </div>
         <div class="trip-card-right">
           <div class="trip-card-total">${formatMoney(total, t.currency || "THB")}</div>
-          <div class="trip-card-meta">${count} รายการ</div>
+          <span class="trip-status-pill ${statusInfo.cls}">${escapeHtml(statusInfo.label)}</span>
         </div>
       </button>`;
   };

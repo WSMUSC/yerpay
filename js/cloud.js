@@ -5,7 +5,7 @@
  *   trips/{tripId}/expenses/{expId} -> individual expenses (concurrent-safe)
  */
 
-import { FIREBASE_CONFIG, isCloudConfigured } from "./firebase-config.js?v=12";
+import { FIREBASE_CONFIG, isCloudConfigured } from "./firebase-config.js?v=13";
 
 const FIREBASE_VERSION = "10.14.1";
 
@@ -75,6 +75,7 @@ export async function saveTripMeta(trip) {
   };
   if (typeof trip.totalSpent === "number") payload.totalSpent = trip.totalSpent;
   if (typeof trip.expenseCount === "number") payload.expenseCount = trip.expenseCount;
+  if (typeof trip.remainingTransfers === "number") payload.remainingTransfers = trip.remainingTransfers;
 
   await sdk.setDoc(ref, payload, { merge: true });
 }

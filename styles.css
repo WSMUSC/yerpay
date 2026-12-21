@@ -97,17 +97,17 @@ body {
 .trip-switcher-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 6px 12px;
+  padding: 6px 11px;
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
   color: var(--ink);
   cursor: pointer;
-  max-width: 190px;
+  max-width: 205px;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
@@ -116,7 +116,13 @@ body {
   background: var(--subtle);
 }
 
-.trip-switcher-btn span:first-child {
+.trip-symbol {
+  font-size: 12px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+#current-trip-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -220,6 +226,9 @@ body {
 }
 
 .trip-card-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 14px;
   font-weight: 600;
   color: var(--ink);
@@ -227,6 +236,19 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.trip-status-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  margin-top: 2px;
+}
+
+.trip-status-pill.open    { background: var(--accent-soft); color: var(--accent-ink); }
+.trip-status-pill.pending { background: #fef3c7; color: #92400e; }
+.trip-status-pill.settled { background: var(--positive-bg); color: var(--positive); }
 
 .trip-card-dots {
   display: flex;
