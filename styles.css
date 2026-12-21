@@ -1137,25 +1137,31 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.calendar-btn {
+.date-pill-btn {
   position: relative;
-  width: 38px;
   height: 38px;
+  padding: 0 10px;
   flex-shrink: 0;
   border: 1px solid var(--border);
   border-radius: 9px;
-  background: var(--surface);
-  display: grid;
-  place-items: center;
-  font-size: 17px;
+  background: var(--subtle);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   overflow: hidden;
+  user-select: none;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.calendar-btn:hover {
-  border-color: var(--border-strong);
-  background: var(--subtle);
+.date-pill-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 .calendar-native {

@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20" />
+  <link rel="stylesheet" href="styles.css?v=21" />
 </head>
 <body>
   <div class="shell">
@@ -211,11 +211,12 @@
         <form id="form-trip-name" class="setting-group">
           <label class="block-label" for="settings-trip-name">ชื่อทริป</label>
           <div class="inline-row">
-            <input id="settings-trip-name" class="input" type="text" required maxlength="50" />
-            <label class="calendar-btn" title="เลือกวันที่จากปฏิทิน" aria-label="เลือกวันที่จากปฏิทิน">
+            <label class="date-pill-btn" title="แตะเพื่อเปลี่ยนวันที่จากปฏิทิน">
               <span aria-hidden="true">📅</span>
+              <span id="settings-date-label">21 ธ.ค. 69</span>
               <input id="settings-trip-date" class="calendar-native" type="date" aria-label="เลือกวันที่ทริป" />
             </label>
+            <input id="settings-trip-name" class="input" type="text" placeholder="ชื่อเพิ่มเติม" maxlength="40" />
             <button class="btn-subtle" type="submit">บันทึก</button>
           </div>
         </form>
@@ -300,11 +301,12 @@
         <div id="passcode-tripname-group" class="setting-group hidden">
           <label class="block-label" for="passcode-trip-name">ชื่อทริปใหม่</label>
           <div class="inline-row">
-            <input id="passcode-trip-name" class="input" type="text" maxlength="50" />
-            <label class="calendar-btn" title="เลือกวันที่จากปฏิทิน" aria-label="เลือกวันที่จากปฏิทิน">
+            <label class="date-pill-btn" title="แตะเพื่อเปลี่ยนวันที่จากปฏิทิน">
               <span aria-hidden="true">📅</span>
+              <span id="passcode-date-label">21 ธ.ค. 69</span>
               <input id="passcode-trip-date" class="calendar-native" type="date" aria-label="เลือกวันที่ทริป" />
             </label>
+            <input id="passcode-trip-name" class="input" type="text" placeholder="ชื่อเพิ่มเติม" maxlength="40" />
           </div>
         </div>
         <div class="setting-group">
@@ -370,6 +372,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=20"></script>
+  <script type="module" src="js/app.js?v=21"></script>
 </body>
 </html>

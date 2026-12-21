@@ -6,7 +6,7 @@ import {
   formatMoney,
   fromMinorUnits,
   toMinorUnits,
-} from "./settlement.js?v=20";
+} from "./settlement.js?v=21";
 import {
   clearCloudExpenses,
   deleteCloudExpense,
@@ -19,7 +19,7 @@ import {
   setTripIdInUrl,
   subscribeToAllTrips,
   subscribeToTrip,
-} from "./cloud.js?v=20";
+} from "./cloud.js?v=21";
 import {
   GUEST_PALETTE,
   PERMANENT_MEMBERS,
@@ -31,7 +31,7 @@ import {
   saveState,
   uid,
   validateImportedTrip,
-} from "./storage.js?v=20";
+} from "./storage.js?v=21";
 
 const THAI_COLLATOR = new Intl.Collator("th");
 
@@ -94,7 +94,8 @@ let unsubscribeAllTrips = null;
 let subscribedTripId = null;
 let pendingPasscodeAction = null; // "create" | "close" | "reopen"
 let pendingSettlement = null; // { fromId, toId, fromName, toName, amount, slipDataUrl }
-let lastPickedDateLabel = "";
+let passcodeDateLabelText = "";
+let settingsDateLabelText = "";
 
 // DOM Refs
 const el = {
@@ -162,6 +163,7 @@ const el = {
 
   modalSettings: document.getElementById("modal-settings"),
   formTripName: document.getElementById("form-trip-name"),
+  settingsDateLabel: document.getElementById("settings-date-label"),
   settingsTripName: document.getElementById("settings-trip-name"),
   settingsTripDate: document.getElementById("settings-trip-date"),
   settingsMemberCount: document.getElementById("settings-member-count"),
@@ -181,6 +183,7 @@ const el = {
   passcodeTitle: document.getElementById("passcode-title"),
   formPasscode: document.getElementById("form-passcode"),
   passcodeTripNameGroup: document.getElementById("passcode-tripname-group"),
+  passcodeDateLabel: document.getElementById("passcode-date-label"),
   passcodeTripName: document.getElementById("passcode-trip-name"),
   passcodeTripDate: document.getElementById("passcode-trip-date"),
   inputPasscode: document.getElementById("input-passcode"),
@@ -764,8 +767,26 @@ function renderSettle(trip, summary) {
     .join("");
 }
 
+const THAI_DATE_PREFIX_RE = /^(\d{1,2}\s+[ก-๙.]+\s+\d{2,4})(?:\s+(.*))?$/;
+
+function splitTripName(fullName) {
+  const m = (fullName || "").trim().match(THAI_DATE_PREFIX_RE);
+  if (m) {
+    return { datePart: m[1], labelPart: (m[2] || "").trim() };
+  }
+  return { datePart: defaultTripName(), labelPart: (fullName || "").trim() };
+}
+
+function combineTripName(datePart, labelPart) {
+  const cleanLabel = (labelPart || "").trim();
+  return cleanLabel ? `${datePart} ${cleanLabel}` : datePart;
+}
+
 function renderSettingsModal(trip) {
-  el.settingsTripName.value = trip.name;
+  const { datePart, labelPart } = splitTripName(trip.name);
+  settingsDateLabelText = datePart;
+  el.settingsDateLabel.textContent = datePart;
+  el.settingsTripName.value = labelPart;
   el.settingsTripDate.value = todayISO();
   el.settingsMemberCount.textContent = String(trip.travelers.length);
   el.btnToggleStatus.textContent = trip.status === "closed" ? "เปิดทริปอีกครั้ง" : "ปิดทริปนี้";
@@ -890,10 +911,11 @@ function openPasscodeModal(action) {
     el.passcodeTitle.textContent = "สร้างทริปใหม่";
     el.passcodeTripNameGroup.classList.remove("hidden");
     const todayLabel = defaultTripName();
-    lastPickedDateLabel = todayLabel;
-    el.passcodeTripName.value = todayLabel;
+    passcodeDateLabelText = todayLabel;
+    el.passcodeDateLabel.textContent = todayLabel;
+    el.passcodeTripName.value = "";
     el.passcodeTripDate.value = todayISO();
-    el.passcodeTripName.required = true;
+    el.passcodeTripName.required = false;
     el.btnPasscodeSubmit.textContent = "สร้างทริป";
   } else if (action === "reopen") {
     el.passcodeTitle.textContent = "ยืนยันเปิดลงบิลอีกครั้ง";
@@ -1035,24 +1057,11 @@ function bindEvents() {
   el.btnReopenBanner.addEventListener("click", toggleTripStatus);
   el.btnLockToSettle.addEventListener("click", toggleTripStatus);
 
-function applyPickedDateToInput(dateInputEl, textInputEl, knownPrefix = "") {
+function parseDateInputToThaiLabel(dateInputEl) {
   const val = dateInputEl.value;
   if (!val) return "";
   const [y, m, d] = val.split("-").map(Number);
-  const newDateLabel = formatTripDateName(new Date(y, m - 1, d));
-  const current = textInputEl.value.trim();
-  const thaiDatePrefixRe = /^\d{1,2}\s+[ก-๙.]+\s+\d{2,4}/;
-
-  if (!current || current === knownPrefix) {
-    textInputEl.value = newDateLabel;
-  } else if (knownPrefix && current.startsWith(knownPrefix)) {
-    textInputEl.value = newDateLabel + current.slice(knownPrefix.length);
-  } else if (thaiDatePrefixRe.test(current)) {
-    textInputEl.value = current.replace(thaiDatePrefixRe, newDateLabel);
-  } else {
-    textInputEl.value = `${newDateLabel} ${current}`;
-  }
-  return newDateLabel;
+  return formatTripDateName(new Date(y, m - 1, d));
 }
 
   // Passcode modal backdrop, calendar picker & submit
@@ -1071,8 +1080,11 @@ function applyPickedDateToInput(dateInputEl, textInputEl, knownPrefix = "") {
   });
 
   el.passcodeTripDate.addEventListener("change", () => {
-    const label = applyPickedDateToInput(el.passcodeTripDate, el.passcodeTripName, lastPickedDateLabel);
-    if (label) lastPickedDateLabel = label;
+    const label = parseDateInputToThaiLabel(el.passcodeTripDate);
+    if (label) {
+      passcodeDateLabelText = label;
+      el.passcodeDateLabel.textContent = label;
+    }
   });
 
   el.settingsTripDate.addEventListener("click", () => {
@@ -1086,7 +1098,11 @@ function applyPickedDateToInput(dateInputEl, textInputEl, knownPrefix = "") {
   });
 
   el.settingsTripDate.addEventListener("change", () => {
-    applyPickedDateToInput(el.settingsTripDate, el.settingsTripName);
+    const label = parseDateInputToThaiLabel(el.settingsTripDate);
+    if (label) {
+      settingsDateLabelText = label;
+      el.settingsDateLabel.textContent = label;
+    }
   });
 
   el.formPasscode.addEventListener("submit", (e) => {
@@ -1100,12 +1116,7 @@ function applyPickedDateToInput(dateInputEl, textInputEl, knownPrefix = "") {
     }
 
     if (pendingPasscodeAction === "create") {
-      const name = el.passcodeTripName.value.trim();
-      if (!name) {
-        el.passcodeError.textContent = "กรุณาใส่ชื่อทริป";
-        el.passcodeError.classList.remove("hidden");
-        return;
-      }
+      const name = combineTripName(passcodeDateLabelText || defaultTripName(), el.passcodeTripName.value);
       const trip = createEmptyTrip(name);
       state.trips.unshift(trip);
       state.activeTripId = trip.id;
@@ -1516,8 +1527,7 @@ function applyPickedDateToInput(dateInputEl, textInputEl, knownPrefix = "") {
   el.formTripName.addEventListener("submit", (e) => {
     e.preventDefault();
     const trip = getActiveTrip();
-    const name = el.settingsTripName.value.trim();
-    if (!name) return;
+    const name = combineTripName(settingsDateLabelText || defaultTripName(), el.settingsTripName.value);
     trip.name = name;
     persist();
     syncTripMetaToCloud(trip);
