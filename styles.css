@@ -553,7 +553,7 @@ body {
 /* Category chip active tints */
 .chip[data-cat="food"].active      { background: #fff7ed; border-color: #fb923c; color: #c2410c; font-weight: 600; }
 .chip[data-cat="cafe"].active      { background: #fef3c7; border-color: #f59e0b; color: #92400e; font-weight: 600; }
-.chip[data-cat="snack"].active     { background: #fef9c3; border-color: #eab308; color: #854d0e; font-weight: 600; }
+.chip[data-cat="snack"].active     { background: #dcfce7; border-color: #22c55e; color: #166534; font-weight: 600; }
 .chip[data-cat="stay"].active      { background: #eef2ff; border-color: #818cf8; color: #4338ca; font-weight: 600; }
 .chip[data-cat="transport"].active { background: #e0f2fe; border-color: #38bdf8; color: #0369a1; font-weight: 600; }
 .chip[data-cat="activity"].active  { background: #fce7f3; border-color: #f472b6; color: #be185d; font-weight: 600; }
@@ -872,7 +872,7 @@ body {
 
 .expense-emoji.cat-food       { background: #fff7ed; }
 .expense-emoji.cat-cafe       { background: #fef3c7; }
-.expense-emoji.cat-snack      { background: #fef9c3; }
+.expense-emoji.cat-snack      { background: #dcfce7; }
 .expense-emoji.cat-stay       { background: #eef2ff; }
 .expense-emoji.cat-transport  { background: #e0f2fe; }
 .expense-emoji.cat-activity   { background: #fce7f3; }
