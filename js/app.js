@@ -6,7 +6,7 @@ import {
   formatMoney,
   fromMinorUnits,
   toMinorUnits,
-} from "./settlement.js?v=15";
+} from "./settlement.js?v=16";
 import {
   clearCloudExpenses,
   deleteCloudExpense,
@@ -19,7 +19,7 @@ import {
   setTripIdInUrl,
   subscribeToAllTrips,
   subscribeToTrip,
-} from "./cloud.js?v=15";
+} from "./cloud.js?v=16";
 import {
   GUEST_PALETTE,
   PERMANENT_MEMBERS,
@@ -31,7 +31,7 @@ import {
   saveState,
   uid,
   validateImportedTrip,
-} from "./storage.js?v=15";
+} from "./storage.js?v=16";
 
 const THAI_COLLATOR = new Intl.Collator("th");
 
