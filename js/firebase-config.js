@@ -11,5 +11,12 @@ export const FIREBASE_CONFIG = {
 };
 
 export function isCloudConfigured() {
-  return Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
+  if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) return false;
+  // Keep localhost testing isolated from production Firestore unless ?cloud=1 is explicitly set
+  const host = typeof window !== "undefined" ? window.location.hostname : "";
+  const isLocal = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+  if (isLocal && !new URLSearchParams(window.location.search).has("cloud")) {
+    return false;
+  }
+  return true;
 }

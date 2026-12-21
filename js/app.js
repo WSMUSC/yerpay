@@ -225,9 +225,9 @@ async function connectAllTripsStream() {
             expenses: local?.expenses || [],
           };
         });
-        // Keep active local trip if it hasn't reached Firestore yet
+        // Only keep an un-synced local trip if it has already been started
         const activeLocal = localById.get(state.activeTripId);
-        if (activeLocal && !merged.some((t) => t.id === activeLocal.id)) {
+        if (activeLocal && activeLocal.ready && !merged.some((t) => t.id === activeLocal.id)) {
           merged.unshift(activeLocal);
         }
         if (merged.length > 0) {
@@ -279,16 +279,14 @@ async function connectCloudForTrip(tripId) {
         render();
       },
       onNotFound() {
-        // Local trip doesn't exist in Firestore yet — push it up if we have it locally
+        // Never auto-push an unstarted empty local trip on page load
         const local = state.trips.find((t) => t.id === tripId);
-        if (local) {
+        if (local && local.ready) {
           el.syncPill.classList.remove("hidden");
           saveTripMeta(local).catch(console.error);
           (local.expenses || []).forEach((exp) =>
             saveCloudExpense(local.id, exp).catch(console.error)
           );
-        } else {
-          showToast("ไม่พบทริปจากลิงก์นี้");
         }
       },
       onError(err) {
@@ -1414,26 +1412,28 @@ function init() {
 
   if (isCloudEnabled()) {
     connectAllTripsStream();
-  }
-
-  const urlTripId = getTripIdFromUrl();
-  if (urlTripId && isCloudEnabled()) {
-    const existing = state.trips.find((t) => t.id === urlTripId);
-    if (existing) {
-      state.activeTripId = existing.id;
+    const urlTripId = getTripIdFromUrl();
+    if (urlTripId) {
+      const existing = state.trips.find((t) => t.id === urlTripId);
+      if (existing) state.activeTripId = existing.id;
+      resetComposerForTrip(getActiveTrip());
+      render();
+      connectCloudForTrip(urlTripId);
+      return;
     }
-    resetComposerForTrip(getActiveTrip());
+    const trip = getActiveTrip();
+    resetComposerForTrip(trip);
     render();
-    connectCloudForTrip(urlTripId);
+    // Only subscribe to active local trip if it was already started; otherwise wait for cloud stream
+    if (trip.ready) {
+      connectCloudForTrip(trip.id);
+    }
     return;
   }
 
   const trip = getActiveTrip();
   resetComposerForTrip(trip);
   render();
-  if (isCloudEnabled()) {
-    connectCloudForTrip(trip.id);
-  }
 }
 
 init();
