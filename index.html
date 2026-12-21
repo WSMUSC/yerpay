@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <div class="shell">
@@ -128,18 +128,18 @@
           <div class="block-head">
             <span class="block-label">คนหาร <span id="split-preview-inline" class="muted-inline"></span></span>
             <div class="mode-switch" role="group" aria-label="รูปแบบการหาร">
-              <button type="button" class="mode-btn active" data-split-mode="equal">เท่ากัน</button>
-              <button type="button" class="mode-btn" data-split-mode="shares">สัดส่วน</button>
+              <button type="button" class="mode-btn active" data-split-mode="shares">สัดส่วน</button>
+              <button type="button" class="mode-btn" data-split-mode="equal">เท่ากัน</button>
               <button type="button" class="mode-btn" data-split-mode="exact">ระบุยอด</button>
             </div>
           </div>
-          <div id="split-equal-wrap">
+          <div id="split-equal-wrap" class="hidden">
             <div id="split-pills" class="pill-row"></div>
             <div class="sub-action-row">
               <button id="btn-toggle-all" class="text-btn" type="button">ล้าง</button>
             </div>
           </div>
-          <div id="shares-inputs" class="shares-list hidden"></div>
+          <div id="shares-inputs" class="shares-list"></div>
           <div id="exact-inputs" class="exact-list hidden"></div>
         </div>
 
@@ -266,6 +266,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=4"></script>
+  <script type="module" src="js/app.js?v=5"></script>
 </body>
 </html>

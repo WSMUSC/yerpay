@@ -70,7 +70,7 @@ let activeTab = "bills";
 let selectedCategory = "food";
 let selectedPayerId = null;
 let selectedSplitIds = new Set();
-let splitMode = "equal"; // "equal" | "shares" | "exact"
+let splitMode = "shares"; // "shares" | "equal" | "exact"
 let sharesDraft = {};
 let exactDraft = {};
 let toastTimer = null;
@@ -303,7 +303,7 @@ function resetComposerForTrip(trip, { keepMode = false } = {}) {
     selectedPayerId = trip.travelers[0]?.id || null;
   }
   selectedSplitIds = new Set(trip.travelers.map((t) => t.id));
-  if (!keepMode) splitMode = "equal";
+  if (!keepMode) splitMode = "shares";
   sharesDraft = {};
   exactDraft = {};
   trip.travelers.forEach((t) => {
