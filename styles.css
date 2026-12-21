@@ -1109,6 +1109,100 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Transfer Slip Upload & Viewer */
+.slip-summary {
+  text-align: center;
+  padding: 10px 12px;
+  background: var(--subtle);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.slip-summary-amt {
+  display: block;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--positive);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.slip-upload-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg);
+  padding: 18px 12px;
+  cursor: pointer;
+  min-height: 120px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.slip-upload-box:hover {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.slip-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.slip-icon {
+  font-size: 26px;
+}
+
+.slip-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.slip-preview {
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.slip-viewer-body {
+  align-items: center;
+  padding: 14px;
+}
+
+.slip-full-img {
+  max-width: 100%;
+  max-height: 72vh;
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+.slip-badge-btn {
+  border: 1px solid #a7f3d0;
+  background: #ffffff;
+  color: var(--positive);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.slip-badge-btn:hover {
+  background: var(--positive-bg);
+}
+
 .modal-head {
   padding: 14px 18px;
   border-bottom: 1px solid var(--border);

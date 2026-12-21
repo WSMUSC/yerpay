@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body>
   <div class="shell">
@@ -299,9 +299,50 @@
     </div>
   </div>
 
+  <!-- Settlement + Slip Upload Modal -->
+  <div id="modal-settle-slip" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settle-slip-title">
+    <div class="modal modal-xs">
+      <div class="modal-head">
+        <h2 id="settle-slip-title">ยืนยันการโอน</h2>
+        <button class="icon-btn" data-close="modal-settle-slip" type="button" aria-label="ปิด">&times;</button>
+      </div>
+      <form id="form-settle-slip" class="modal-body">
+        <div id="settle-slip-summary" class="slip-summary"></div>
+
+        <div class="setting-group">
+          <label class="slip-upload-box" for="input-slip-file">
+            <input id="input-slip-file" type="file" accept="image/*" hidden />
+            <div id="slip-upload-placeholder" class="slip-placeholder">
+              <span class="slip-icon">🧾</span>
+              <span>แตะเพื่อแนบสลิปโอนเงิน</span>
+              <span class="slip-hint">ไม่บังคับ (เช่น จ่ายเงินสด)</span>
+            </div>
+            <img id="slip-preview-img" class="slip-preview hidden" alt="ตัวอย่างสลิป" />
+          </label>
+          <button id="btn-clear-slip" class="text-btn hidden" type="button">เปลี่ยน / ลบสลิป</button>
+        </div>
+
+        <button id="btn-confirm-settle" class="btn-primary" type="submit">ยืนยันโอนแล้ว</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Slip Viewer Lightbox -->
+  <div id="modal-view-slip" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="view-slip-title">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="view-slip-title">สลิปโอนเงิน</h2>
+        <button class="icon-btn" data-close="modal-view-slip" type="button" aria-label="ปิด">&times;</button>
+      </div>
+      <div class="modal-body slip-viewer-body">
+        <img id="view-slip-img" class="slip-full-img" alt="สลิปโอนเงิน" />
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=10"></script>
+  <script type="module" src="js/app.js?v=11"></script>
 </body>
 </html>

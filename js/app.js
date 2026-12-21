@@ -6,7 +6,7 @@ import {
   formatMoney,
   fromMinorUnits,
   toMinorUnits,
-} from "./settlement.js?v=10";
+} from "./settlement.js?v=11";
 import {
   clearCloudExpenses,
   deleteCloudExpense,
@@ -19,7 +19,7 @@ import {
   setTripIdInUrl,
   subscribeToAllTrips,
   subscribeToTrip,
-} from "./cloud.js?v=10";
+} from "./cloud.js?v=11";
 import {
   GUEST_PALETTE,
   PERMANENT_MEMBERS,
@@ -30,7 +30,7 @@ import {
   saveState,
   uid,
   validateImportedTrip,
-} from "./storage.js?v=10";
+} from "./storage.js?v=11";
 
 const THAI_COLLATOR = new Intl.Collator("th");
 
@@ -91,7 +91,8 @@ let toastTimer = null;
 let unsubscribeCloud = null;
 let unsubscribeAllTrips = null;
 let subscribedTripId = null;
-let pendingPasscodeAction = null; // "create" | "close"
+let pendingPasscodeAction = null; // "create" | "close" | "reopen"
+let pendingSettlement = null; // { fromId, toId, fromName, toName, amount, slipDataUrl }
 
 // DOM Refs
 const el = {
@@ -178,6 +179,18 @@ const el = {
   inputPasscode: document.getElementById("input-passcode"),
   passcodeError: document.getElementById("passcode-error"),
   btnPasscodeSubmit: document.getElementById("btn-passcode-submit"),
+
+  modalSettleSlip: document.getElementById("modal-settle-slip"),
+  formSettleSlip: document.getElementById("form-settle-slip"),
+  settleSlipSummary: document.getElementById("settle-slip-summary"),
+  inputSlipFile: document.getElementById("input-slip-file"),
+  slipUploadPlaceholder: document.getElementById("slip-upload-placeholder"),
+  slipPreviewImg: document.getElementById("slip-preview-img"),
+  btnClearSlip: document.getElementById("btn-clear-slip"),
+
+  modalViewSlip: document.getElementById("modal-view-slip"),
+  viewSlipTitle: document.getElementById("view-slip-title"),
+  viewSlipImg: document.getElementById("view-slip-img"),
 
   toast: document.getElementById("toast"),
 };
@@ -613,6 +626,11 @@ function renderExpensesList(trip, travelerById) {
             </div>
           </div>
           <div class="expense-right">
+            ${
+              exp.slipDataUrl
+                ? `<button class="slip-badge-btn" type="button" data-view-slip="${escapeHtml(exp.id)}">🧾 ดูสลิป</button>`
+                : ""
+            }
             <span class="expense-amount">${formatMoney(exp.amount, trip.currency)}</span>
             ${
               trip.status === "closed"
@@ -761,6 +779,44 @@ function renderTripsModal() {
   el.closedTripsList.innerHTML = closedTrips.map(renderCard).join("");
 }
 
+function compressImageFile(file, maxWidth = 800, quality = 0.72) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("อ่านไฟล์รูปไม่สำเร็จ"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("ไฟล์รูปไม่ถูกต้อง"));
+      img.onload = () => {
+        const scale = Math.min(1, maxWidth / img.width);
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function openSettleSlipModal({ fromId, toId, fromName, toName, amount, currency }) {
+  pendingSettlement = { fromId, toId, fromName, toName, amount, slipDataUrl: null };
+  el.settleSlipSummary.innerHTML = `
+    ${escapeHtml(fromName)} → ${escapeHtml(toName)}
+    <span class="slip-summary-amt">${formatMoney(amount, currency)}</span>
+  `;
+  el.inputSlipFile.value = "";
+  el.slipPreviewImg.src = "";
+  el.slipPreviewImg.classList.add("hidden");
+  el.slipUploadPlaceholder.classList.remove("hidden");
+  el.btnClearSlip.classList.add("hidden");
+  el.modalSettleSlip.classList.remove("hidden");
+}
+
 function openPasscodeModal(action) {
   pendingPasscodeAction = action;
   el.inputPasscode.value = "";
@@ -772,11 +828,16 @@ function openPasscodeModal(action) {
     el.passcodeTripName.value = defaultTripName();
     el.passcodeTripName.required = true;
     el.btnPasscodeSubmit.textContent = "สร้างทริป";
-  } else {
-    el.passcodeTitle.textContent = "ยืนยันปิดทริป";
+  } else if (action === "reopen") {
+    el.passcodeTitle.textContent = "ยืนยันเปิดลงบิลอีกครั้ง";
     el.passcodeTripNameGroup.classList.add("hidden");
     el.passcodeTripName.required = false;
-    el.btnPasscodeSubmit.textContent = "ปิดทริปนี้";
+    el.btnPasscodeSubmit.textContent = "ปลดล็อกทริป";
+  } else {
+    el.passcodeTitle.textContent = "ยืนยันล็อกบิล / ปิดทริป";
+    el.passcodeTripNameGroup.classList.add("hidden");
+    el.passcodeTripName.required = false;
+    el.btnPasscodeSubmit.textContent = "ล็อกบิลเพื่อโอน";
   }
 
   el.modalPasscode.classList.remove("hidden");
@@ -786,18 +847,7 @@ function openPasscodeModal(action) {
 function toggleTripStatus() {
   const trip = getActiveTrip();
   if (!trip) return;
-  if (trip.status !== "closed") {
-    openPasscodeModal("close");
-    return;
-  }
-  trip.status = "open";
-  persist();
-  syncTripMetaToCloud(trip);
-  render();
-  if (!el.modalSettings.classList.contains("hidden")) {
-    renderSettingsModal(trip);
-  }
-  showToast("เปิดทริปอีกครั้งแล้ว");
+  openPasscodeModal(trip.status === "closed" ? "reopen" : "close");
 }
 
 function createNewTripPrompt() {
@@ -962,6 +1012,17 @@ function bindEvents() {
         el.modalSettings.classList.add("hidden");
         render();
         showToast("ล็อกการลงบิลแล้ว — โอนคืนได้เลย");
+      }
+    } else if (pendingPasscodeAction === "reopen") {
+      const trip = getActiveTrip();
+      if (trip) {
+        trip.status = "open";
+        persist();
+        syncTripMetaToCloud(trip);
+        el.modalPasscode.classList.add("hidden");
+        el.modalSettings.classList.add("hidden");
+        render();
+        showToast("เปิดลงบิลอีกครั้งแล้ว");
       }
     }
     pendingPasscodeAction = null;
@@ -1141,9 +1202,19 @@ function bindEvents() {
     el.inputAmount.focus();
   });
 
-  // Edit / Delete from list
+  // Edit / Delete / View Slip from list
   el.expensesList.addEventListener("click", (e) => {
     const trip = getActiveTrip();
+    const slipBtn = e.target.closest("[data-view-slip]");
+    if (slipBtn) {
+      const exp = trip.expenses.find((x) => x.id === slipBtn.dataset.viewSlip);
+      if (exp?.slipDataUrl) {
+        el.viewSlipTitle.textContent = exp.description || "สลิปโอนเงิน";
+        el.viewSlipImg.src = exp.slipDataUrl;
+        el.modalViewSlip.classList.remove("hidden");
+      }
+      return;
+    }
     const editBtn = e.target.closest("[data-edit]");
     const delBtn = e.target.closest("[data-del]");
 
@@ -1185,7 +1256,7 @@ function bindEvents() {
     }
   });
 
-  // Mark settlement paid (only allowed after logging is locked)
+  // Mark settlement paid (opens slip upload modal, only allowed after logging is locked)
   el.transfersList.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-settle-from]");
     if (!btn) return;
@@ -1196,6 +1267,48 @@ function bindEvents() {
     const amount = parseFloat(btn.dataset.settleAmt);
     const fromName = trip.travelers.find((t) => t.id === fromId)?.name || "";
     const toName = trip.travelers.find((t) => t.id === toId)?.name || "";
+
+    openSettleSlipModal({ fromId, toId, fromName, toName, amount, currency: trip.currency });
+  });
+
+  // Slip modal interactions
+  el.modalSettleSlip.addEventListener("click", (e) => {
+    if (e.target === el.modalSettleSlip) el.modalSettleSlip.classList.add("hidden");
+  });
+
+  el.modalViewSlip.addEventListener("click", (e) => {
+    if (e.target === el.modalViewSlip) el.modalViewSlip.classList.add("hidden");
+  });
+
+  el.inputSlipFile.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !pendingSettlement) return;
+    try {
+      const dataUrl = await compressImageFile(file);
+      pendingSettlement.slipDataUrl = dataUrl;
+      el.slipPreviewImg.src = dataUrl;
+      el.slipPreviewImg.classList.remove("hidden");
+      el.slipUploadPlaceholder.classList.add("hidden");
+      el.btnClearSlip.classList.remove("hidden");
+    } catch (err) {
+      showToast(err.message || "โหลดรูปไม่สำเร็จ");
+    }
+  });
+
+  el.btnClearSlip.addEventListener("click", () => {
+    if (pendingSettlement) pendingSettlement.slipDataUrl = null;
+    el.inputSlipFile.value = "";
+    el.slipPreviewImg.src = "";
+    el.slipPreviewImg.classList.add("hidden");
+    el.slipUploadPlaceholder.classList.remove("hidden");
+    el.btnClearSlip.classList.add("hidden");
+  });
+
+  el.formSettleSlip.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!pendingSettlement) return;
+    const trip = getActiveTrip();
+    const { fromId, toId, fromName, toName, amount, slipDataUrl } = pendingSettlement;
 
     const settleExpense = {
       id: uid("settle"),
@@ -1208,14 +1321,24 @@ function bindEvents() {
       participants: [toId],
       createdAt: Date.now(),
     };
+    if (slipDataUrl) {
+      settleExpense.slipDataUrl = slipDataUrl;
+    }
+
     trip.expenses.push(settleExpense);
     persist();
     if (isCloudEnabled()) {
       saveCloudExpense(trip.id, settleExpense).catch(console.error);
       syncTripMetaToCloud(trip);
     }
+    pendingSettlement = null;
+    el.modalSettleSlip.classList.add("hidden");
     render();
-    showToast(`บันทึกการโอน ${formatMoney(amount, trip.currency)} แล้ว`);
+    showToast(
+      slipDataUrl
+        ? `บันทึกการโอน ${formatMoney(amount, trip.currency)} พร้อมสลิปแล้ว`
+        : `บันทึกการโอน ${formatMoney(amount, trip.currency)} แล้ว`
+    );
   });
 
   // Copy summary for LINE / chat
