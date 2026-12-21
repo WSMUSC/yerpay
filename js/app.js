@@ -10,12 +10,14 @@ import {
 import {
   clearCloudExpenses,
   deleteCloudExpense,
+  deleteCloudTrip,
   getShareableTripUrl,
   getTripIdFromUrl,
   isCloudEnabled,
   saveCloudExpense,
   saveTripMeta,
   setTripIdInUrl,
+  subscribeToAllTrips,
   subscribeToTrip,
 } from "./cloud.js";
 import {
@@ -73,14 +75,28 @@ let sharesDraft = {};
 let exactDraft = {};
 let toastTimer = null;
 let unsubscribeCloud = null;
+let unsubscribeAllTrips = null;
 let subscribedTripId = null;
 
 // DOM Refs
 const el = {
   syncPill: document.getElementById("sync-pill"),
-  tripSelector: document.getElementById("trip-selector"),
+  btnTripsList: document.getElementById("btn-trips-list"),
+  currentTripLabel: document.getElementById("current-trip-label"),
+  currentTripClosedDot: document.getElementById("current-trip-closed-dot"),
   btnShareTrip: document.getElementById("btn-share-trip"),
   btnSettings: document.getElementById("btn-settings"),
+
+  closedBanner: document.getElementById("closed-banner"),
+  btnReopenBanner: document.getElementById("btn-reopen-banner"),
+
+  modalTrips: document.getElementById("modal-trips"),
+  btnModalNewTrip: document.getElementById("btn-modal-new-trip"),
+  openTripsCount: document.getElementById("open-trips-count"),
+  openTripsList: document.getElementById("open-trips-list"),
+  closedTripsSection: document.getElementById("closed-trips-section"),
+  closedTripsCount: document.getElementById("closed-trips-count"),
+  closedTripsList: document.getElementById("closed-trips-list"),
 
   summaryStrip: document.getElementById("summary-strip"),
   statTotal: document.getElementById("stat-total"),
@@ -130,6 +146,7 @@ const el = {
   formAddMember: document.getElementById("form-add-member"),
   inputNewMember: document.getElementById("input-new-member"),
   settingsError: document.getElementById("settings-error"),
+  btnToggleStatus: document.getElementById("btn-toggle-status"),
   btnNewTrip: document.getElementById("btn-new-trip"),
   btnExportTrip: document.getElementById("btn-export-trip"),
   inputImportTrip: document.getElementById("input-import-trip"),
@@ -159,10 +176,56 @@ function persist() {
 async function syncTripMetaToCloud(trip) {
   if (!isCloudEnabled() || !trip) return;
   try {
+    const summary = calculateTripSummary(trip);
+    trip.totalSpent = summary.totalSpent;
+    trip.expenseCount = summary.expenseCount;
     await saveTripMeta(trip);
   } catch (err) {
     console.error("Cloud sync error:", err);
     showToast("ซิงก์ข้อมูลไม่สำเร็จ (ลองใหม่อีกครั้ง)");
+  }
+}
+
+async function connectAllTripsStream() {
+  if (!isCloudEnabled() || unsubscribeAllTrips) return;
+  try {
+    unsubscribeAllTrips = await subscribeToAllTrips({
+      onUpdate(cloudList) {
+        el.syncPill.classList.remove("hidden");
+        const localById = new Map(state.trips.map((t) => [t.id, t]));
+        const merged = cloudList.map((ct) => {
+          const local = localById.get(ct.id);
+          return {
+            ...ct,
+            status: ct.status || "open",
+            expenses: local?.expenses || [],
+          };
+        });
+        // Keep active local trip if it hasn't reached Firestore yet
+        const activeLocal = localById.get(state.activeTripId);
+        if (activeLocal && !merged.some((t) => t.id === activeLocal.id)) {
+          merged.unshift(activeLocal);
+        }
+        if (merged.length > 0) {
+          state.trips = merged;
+          if (!state.trips.some((t) => t.id === state.activeTripId)) {
+            const firstOpen = state.trips.find((t) => t.status !== "closed") || state.trips[0];
+            state.activeTripId = firstOpen.id;
+            connectCloudForTrip(state.activeTripId);
+          }
+          persist();
+          render();
+          if (!el.modalTrips.classList.contains("hidden")) {
+            renderTripsModal();
+          }
+        }
+      },
+      onError(err) {
+        console.error("All trips stream error:", err);
+      },
+    });
+  } catch (err) {
+    console.error("Failed to subscribe to all trips:", err);
   }
 }
 
@@ -253,14 +316,11 @@ function resetComposerForTrip(trip, { keepMode = false } = {}) {
 
 function render() {
   const trip = getActiveTrip();
+  const isClosed = trip.status === "closed";
 
-  // Header selector
-  el.tripSelector.innerHTML = state.trips
-    .map(
-      (t) =>
-        `<option value="${escapeHtml(t.id)}" ${t.id === trip.id ? "selected" : ""}>${escapeHtml(t.name)}</option>`
-    )
-    .join("");
+  // Header switcher button
+  el.currentTripLabel.textContent = trip.name;
+  el.currentTripClosedDot.classList.toggle("hidden", !isClosed);
 
   // Show member setup screen until user picks members & starts the trip
   const needsSetup = !trip.ready || trip.travelers.length < 2;
@@ -276,6 +336,10 @@ function render() {
     renderMemberSetup(trip);
     return;
   }
+
+  // Show/hide composer vs closed banner
+  el.closedBanner.classList.toggle("hidden", !isClosed);
+  el.quickForm.classList.toggle("hidden", isClosed);
 
   const summary = calculateTripSummary(trip);
   const travelerById = new Map(trip.travelers.map((t) => [t.id, t]));
@@ -523,10 +587,14 @@ function renderExpensesList(trip, travelerById) {
           </div>
           <div class="expense-right">
             <span class="expense-amount">${formatMoney(exp.amount, trip.currency)}</span>
-            <div class="mini-actions">
+            ${
+              trip.status === "closed"
+                ? ""
+                : `<div class="mini-actions">
               ${isSettlement ? "" : `<button class="mini-btn" data-edit="${escapeHtml(exp.id)}" type="button">แก้</button>`}
               <button class="mini-btn" data-del="${escapeHtml(exp.id)}" type="button" aria-label="ลบ">✕</button>
-            </div>
+            </div>`
+            }
           </div>
         </div>`;
     })
@@ -584,6 +652,7 @@ function renderSettle(trip, summary) {
 function renderSettingsModal(trip) {
   el.settingsTripName.value = trip.name;
   el.settingsMemberCount.textContent = String(trip.travelers.length);
+  el.btnToggleStatus.textContent = trip.status === "closed" ? "เปิดทริปอีกครั้ง" : "ปิดทริปนี้";
   el.settingsError.classList.add("hidden");
 
   const activeIds = new Set(trip.travelers.map((t) => t.id));
@@ -603,6 +672,84 @@ function renderSettingsModal(trip) {
       </span>`
     )
     .join("");
+}
+
+function renderTripsModal() {
+  const activeId = state.activeTripId;
+  const openTrips = state.trips.filter((t) => t.status !== "closed");
+  const closedTrips = state.trips.filter((t) => t.status === "closed");
+
+  el.openTripsCount.textContent = `${openTrips.length} ทริป`;
+  el.closedTripsCount.textContent = `${closedTrips.length} ทริป`;
+  el.closedTripsSection.classList.toggle("hidden", closedTrips.length === 0);
+
+  const renderCard = (t) => {
+    const isCurrent = t.id === activeId;
+    const isClosed = t.status === "closed";
+    const styleMap = getTravelerStyleMap(t);
+    const total =
+      t.expenses && t.expenses.length > 0
+        ? calculateTripSummary(t).totalSpent
+        : t.totalSpent || 0;
+    const count =
+      t.expenses && t.expenses.length > 0
+        ? calculateTripSummary(t).expenseCount
+        : t.expenseCount || 0;
+    const dotsHtml = (t.travelers || [])
+      .map(
+        (m) =>
+          `<span class="person-dot" style="${styleMap.get(m.id) || ""}" title="${escapeHtml(m.name)}"></span>`
+      )
+      .join("");
+
+    return `
+      <button type="button" class="trip-card-btn ${isCurrent ? "is-active" : ""} ${isClosed ? "is-closed" : ""}" data-select-trip="${escapeHtml(t.id)}">
+        <div class="trip-card-left">
+          <div class="trip-card-name">${escapeHtml(t.name)}</div>
+          <div class="trip-card-dots">
+            ${dotsHtml || `<span class="trip-card-meta">ยังไม่เลือกสมาชิก</span>`}
+          </div>
+        </div>
+        <div class="trip-card-right">
+          <div class="trip-card-total">${formatMoney(total, t.currency || "THB")}</div>
+          <div class="trip-card-meta">${count} รายการ</div>
+        </div>
+      </button>`;
+  };
+
+  el.openTripsList.innerHTML = openTrips.length
+    ? openTrips.map(renderCard).join("")
+    : `<div class="empty-box">ยังไม่มีทริปที่เปิดอยู่</div>`;
+  el.closedTripsList.innerHTML = closedTrips.map(renderCard).join("");
+}
+
+function toggleTripStatus() {
+  const trip = getActiveTrip();
+  if (!trip) return;
+  trip.status = trip.status === "closed" ? "open" : "closed";
+  persist();
+  syncTripMetaToCloud(trip);
+  render();
+  if (!el.modalSettings.classList.contains("hidden")) {
+    renderSettingsModal(trip);
+  }
+  showToast(trip.status === "closed" ? "ปิดทริปแล้ว (ดูได้อย่างเดียว)" : "เปิดทริปอีกครั้งแล้ว");
+}
+
+function createNewTripPrompt() {
+  const name = window.prompt("ชื่อทริปใหม่:", defaultTripName());
+  if (!name || !name.trim()) return;
+  const trip = createEmptyTrip(name.trim());
+  state.trips.unshift(trip);
+  state.activeTripId = trip.id;
+  persist();
+  syncTripMetaToCloud(trip);
+  connectCloudForTrip(trip.id);
+  resetComposerForTrip(trip);
+  el.modalSettings.classList.add("hidden");
+  el.modalTrips.classList.add("hidden");
+  render();
+  showToast(`สร้าง "${trip.name}" แล้ว`);
 }
 
 /* ==================== EVENTS ==================== */
@@ -693,14 +840,30 @@ function bindEvents() {
     });
   });
 
-  // Trip switcher
-  el.tripSelector.addEventListener("change", () => {
-    state.activeTripId = el.tripSelector.value;
+  // Trips modal switcher
+  el.btnTripsList.addEventListener("click", () => {
+    renderTripsModal();
+    el.modalTrips.classList.remove("hidden");
+  });
+
+  el.modalTrips.addEventListener("click", (e) => {
+    if (e.target === el.modalTrips) {
+      el.modalTrips.classList.add("hidden");
+      return;
+    }
+    const card = e.target.closest("[data-select-trip]");
+    if (!card) return;
+    state.activeTripId = card.dataset.selectTrip;
     persist();
     resetComposerForTrip(getActiveTrip());
+    el.modalTrips.classList.add("hidden");
     render();
     connectCloudForTrip(state.activeTripId);
   });
+
+  el.btnModalNewTrip.addEventListener("click", createNewTripPrompt);
+  el.btnToggleStatus.addEventListener("click", toggleTripStatus);
+  el.btnReopenBanner.addEventListener("click", toggleTripStatus);
 
   // Amount live preview
   el.inputAmount.addEventListener("input", () => updateSplitPreview(getActiveTrip()));
@@ -867,6 +1030,7 @@ function bindEvents() {
     persist();
     if (isCloudEnabled()) {
       saveCloudExpense(trip.id, expenseData).catch(console.error);
+      syncTripMetaToCloud(trip);
     }
     const lastPayer = selectedPayerId;
     resetComposerForTrip(trip, { keepMode: true });
@@ -912,6 +1076,7 @@ function bindEvents() {
       persist();
       if (isCloudEnabled()) {
         deleteCloudExpense(trip.id, delId).catch(console.error);
+        syncTripMetaToCloud(trip);
       }
       render();
       showToast("ลบรายการแล้ว");
@@ -944,6 +1109,7 @@ function bindEvents() {
     persist();
     if (isCloudEnabled()) {
       saveCloudExpense(trip.id, settleExpense).catch(console.error);
+      syncTripMetaToCloud(trip);
     }
     render();
     showToast(`บันทึกการโอน ${formatMoney(amount, trip.currency)} แล้ว`);
@@ -1084,20 +1250,7 @@ function bindEvents() {
     showToast("ลบสมาชิกแล้ว");
   });
 
-  el.btnNewTrip.addEventListener("click", () => {
-    const name = window.prompt("ชื่อทริปใหม่:", defaultTripName());
-    if (!name || !name.trim()) return;
-    const trip = createEmptyTrip(name.trim());
-    state.trips.unshift(trip);
-    state.activeTripId = trip.id;
-    persist();
-    syncTripMetaToCloud(trip);
-    connectCloudForTrip(trip.id);
-    resetComposerForTrip(trip);
-    el.modalSettings.classList.add("hidden");
-    render();
-    showToast(`สร้าง "${trip.name}" แล้ว`);
-  });
+  el.btnNewTrip.addEventListener("click", createNewTripPrompt);
 
   el.btnExportTrip.addEventListener("click", () => {
     exportTripToFile(getActiveTrip());
@@ -1133,6 +1286,7 @@ function bindEvents() {
     persist();
     if (isCloudEnabled()) {
       clearCloudExpenses(trip.id, expIds).catch(console.error);
+      syncTripMetaToCloud(trip);
     }
     el.modalSettings.classList.add("hidden");
     render();
@@ -1142,13 +1296,18 @@ function bindEvents() {
   el.btnDeleteTrip.addEventListener("click", () => {
     const trip = getActiveTrip();
     if (!window.confirm(`ลบทริป "${trip.name}"?`)) return;
-    state.trips = state.trips.filter((t) => t.id !== trip.id);
+    const deletedId = trip.id;
+    const deletedExpIds = (trip.expenses || []).map((x) => x.id);
+    state.trips = state.trips.filter((t) => t.id !== deletedId);
     if (!state.trips.length) {
       const fresh = createEmptyTrip(defaultTripName());
       state.trips = [fresh];
     }
     state.activeTripId = state.trips[0].id;
     persist();
+    if (isCloudEnabled()) {
+      deleteCloudTrip(deletedId, deletedExpIds).catch(console.error);
+    }
     connectCloudForTrip(state.activeTripId);
     resetComposerForTrip(getActiveTrip());
     el.modalSettings.classList.add("hidden");
@@ -1160,6 +1319,10 @@ function bindEvents() {
 // Init
 function init() {
   bindEvents();
+
+  if (isCloudEnabled()) {
+    connectAllTripsStream();
+  }
 
   const urlTripId = getTripIdFromUrl();
   if (urlTripId && isCloudEnabled()) {

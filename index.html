@@ -20,7 +20,11 @@
         </span>
       </div>
       <div class="header-actions">
-        <select id="trip-selector" class="trip-select" aria-label="เลือกทริป"></select>
+        <button id="btn-trips-list" class="trip-switcher-btn" type="button" aria-label="ดูทริปทั้งหมด">
+          <span id="current-trip-label">ทริปนี้</span>
+          <span id="current-trip-closed-dot" class="closed-tag hidden">ปิด</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
         <button id="btn-share-trip" class="icon-btn" type="button" title="แชร์ลิงก์ทริปให้เพื่อน" aria-label="แชร์ลิงก์ทริป">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
         </button>
@@ -66,6 +70,12 @@
 
     <!-- TAB 1: QUICK ADD + LIST -->
     <main id="tab-bills" class="panel active">
+      <!-- Closed Trip Notice -->
+      <div id="closed-banner" class="closed-banner hidden">
+        <span>ทริปนี้ปิดแล้ว (ดูยอดได้อย่างเดียว)</span>
+        <button id="btn-reopen-banner" class="text-btn strong" type="button">เปิดทริปอีกครั้ง</button>
+      </div>
+
       <!-- Tap-First Quick Add Composer -->
       <form id="quick-form" class="composer" autocomplete="off">
         <input type="hidden" id="edit-expense-id" />
@@ -202,6 +212,7 @@
         <div class="setting-group">
           <span class="block-label">จัดการทริป</span>
           <div class="actions-wrap">
+            <button id="btn-toggle-status" class="btn-subtle" type="button">ปิดทริปนี้</button>
             <button id="btn-new-trip" class="btn-subtle" type="button">+ ทริปใหม่</button>
             <button id="btn-export-trip" class="btn-subtle" type="button">Export JSON</button>
             <label class="btn-subtle file-label">
@@ -216,6 +227,37 @@
         <div class="danger-row">
           <button id="btn-clear-bills" class="text-btn danger" type="button">ล้างรายการทั้งหมด</button>
           <button id="btn-delete-trip" class="text-btn danger" type="button">ลบทริปนี้</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared Trips Modal -->
+  <div id="modal-trips" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="trips-modal-title">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="trips-modal-title">ทริปทั้งหมด</h2>
+        <div class="header-actions">
+          <button id="btn-modal-new-trip" class="btn-subtle" type="button">+ ทริปใหม่</button>
+          <button class="icon-btn" data-close="modal-trips" type="button" aria-label="ปิด">&times;</button>
+        </div>
+      </div>
+      <div class="modal-body trips-modal-body">
+        <div class="trip-group">
+          <div class="trip-group-head">
+            <span class="block-label">กำลังเปิดอยู่</span>
+            <span id="open-trips-count" class="section-sub">0</span>
+          </div>
+          <div id="open-trips-list" class="trip-cards"></div>
+        </div>
+
+        <div id="closed-trips-section" class="trip-group hidden">
+          <div class="divider"></div>
+          <div class="trip-group-head">
+            <span class="block-label">ปิดทริปแล้ว</span>
+            <span id="closed-trips-count" class="section-sub">0</span>
+          </div>
+          <div id="closed-trips-list" class="trip-cards"></div>
         </div>
       </div>
     </div>

@@ -43,10 +43,14 @@ export function createEmptyTrip(name = defaultTripName()) {
     id: uid("trip"),
     name,
     currency: "THB",
+    status: "open",
     createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
     ready: false, // stays on member-picker until user confirms members
     travelers: [],
     expenses: [],
+    totalSpent: 0,
+    expenseCount: 0,
   };
 }
 

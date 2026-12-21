@@ -63,18 +63,51 @@ export async function saveTripMeta(trip) {
   if (!firestore) return;
 
   const ref = sdk.doc(firestore, "trips", trip.id);
-  await sdk.setDoc(
-    ref,
-    {
-      id: trip.id,
-      name: trip.name,
-      currency: trip.currency || "THB",
-      ready: Boolean(trip.ready),
-      travelers: trip.travelers || [],
-      createdAt: trip.createdAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+  const payload = {
+    id: trip.id,
+    name: trip.name,
+    currency: trip.currency || "THB",
+    ready: Boolean(trip.ready),
+    status: trip.status || "open",
+    travelers: trip.travelers || [],
+    createdAt: trip.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  if (typeof trip.totalSpent === "number") payload.totalSpent = trip.totalSpent;
+  if (typeof trip.expenseCount === "number") payload.expenseCount = trip.expenseCount;
+
+  await sdk.setDoc(ref, payload, { merge: true });
+}
+
+/**
+ * Deletes a trip document and its expenses from Firestore.
+ */
+export async function deleteCloudTrip(tripId, expenseIds = []) {
+  const firestore = await ensureDb();
+  if (!firestore) return;
+  await Promise.all(
+    expenseIds.map((id) => sdk.deleteDoc(sdk.doc(firestore, "trips", tripId, "expenses", id)))
+  );
+  await sdk.deleteDoc(sdk.doc(firestore, "trips", tripId));
+}
+
+/**
+ * Subscribes to the shared list of all trips created by anyone in the group.
+ */
+export async function subscribeToAllTrips({ onUpdate, onError }) {
+  const firestore = await ensureDb();
+  if (!firestore) return () => {};
+
+  const tripsCol = sdk.collection(firestore, "trips");
+  return sdk.onSnapshot(
+    tripsCol,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => ({ status: "open", ...d.data() }))
+        .sort((a, b) => (b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || ""));
+      onUpdate?.(list);
     },
-    { merge: true }
+    (err) => onError?.(err)
   );
 }
 
