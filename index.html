@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>เย๋ร์Pay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <!-- Minimal Header -->
+    <header class="header">
+      <div class="brand">
+        <span class="brand-name">เย๋ร์<span class="brand-accent">Pay</span></span>
+        <span id="sync-pill" class="sync-pill hidden" title="ซิงก์แบบเรียลไทม์">
+          <span class="sync-dot"></span>สด
+        </span>
+      </div>
+      <div class="header-actions">
+        <select id="trip-selector" class="trip-select" aria-label="เลือกทริป"></select>
+        <button id="btn-share-trip" class="icon-btn" type="button" title="แชร์ลิงก์ทริปให้เพื่อน" aria-label="แชร์ลิงก์ทริป">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+        </button>
+        <button id="btn-settings" class="icon-btn" type="button" title="ตั้งค่าทริป" aria-label="ตั้งค่าทริป">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Summary Strip -->
+    <section id="summary-strip" class="summary-strip">
+      <div>
+        <div class="summary-label">ยอดรวมทริป</div>
+        <div id="stat-total" class="summary-total">฿0</div>
+      </div>
+      <div class="summary-meta">
+        <span id="stat-count">0 รายการ</span>
+        <span class="dot">·</span>
+        <span id="stat-avg">เฉลี่ย ฿0/คน</span>
+      </div>
+    </section>
+
+    <!-- Member Picker (shown when starting a new trip with no members yet) -->
+    <section id="member-setup" class="setup-card hidden">
+      <div class="setup-head">
+        <div>
+          <h2 class="setup-title">ใครไปทริปนี้บ้าง?</h2>
+          <p class="setup-sub">แตะเลือกสมาชิกที่ไปด้วยกัน (อย่างน้อย 2 คน)</p>
+        </div>
+        <button id="btn-setup-all" class="text-btn" type="button">เลือกทุกคน</button>
+      </div>
+      <div id="setup-member-pills" class="pill-row setup-pills"></div>
+      <button id="btn-start-trip" class="btn-primary" type="button" disabled>เริ่มทริป</button>
+    </section>
+
+    <!-- Minimal Segmented Tabs -->
+    <nav id="main-nav" class="seg-nav" role="tablist" aria-label="เมนูหลัก">
+      <button class="seg-tab active" role="tab" aria-selected="true" data-tab="bills" type="button">บันทึกบิล</button>
+      <button class="seg-tab" role="tab" aria-selected="false" data-tab="settle" type="button">
+        สรุปยอด <span id="badge-transfers" class="tab-badge hidden">0</span>
+      </button>
+    </nav>
+
+    <!-- TAB 1: QUICK ADD + LIST -->
+    <main id="tab-bills" class="panel active">
+      <!-- Tap-First Quick Add Composer -->
+      <form id="quick-form" class="composer" autocomplete="off">
+        <input type="hidden" id="edit-expense-id" />
+
+        <!-- Big Amount Input -->
+        <div class="amount-row">
+          <span class="currency-prefix">฿</span>
+          <input
+            id="input-amount"
+            class="amount-input"
+            type="number"
+            inputmode="decimal"
+            step="any"
+            min="0.01"
+            placeholder="0"
+            required
+          />
+          <button id="btn-cancel-edit" class="text-btn hidden" type="button">ยกเลิกแก้ไข</button>
+        </div>
+
+        <!-- Category Quick Chips (tap instead of typing!) -->
+        <div class="block">
+          <div id="category-chips" class="chip-row">
+            <button type="button" class="chip active" data-cat="food">🍜 อาหาร</button>
+            <button type="button" class="chip" data-cat="cafe">☕ คาเฟ่</button>
+            <button type="button" class="chip" data-cat="stay">🏨 ที่พัก</button>
+            <button type="button" class="chip" data-cat="transport">🚐 เดินทาง</button>
+            <button type="button" class="chip" data-cat="activity">🎟️ เที่ยว</button>
+            <button type="button" class="chip" data-cat="other">🛍️ อื่นๆ</button>
+          </div>
+          <input
+            id="input-note"
+            class="note-input"
+            type="text"
+            placeholder="โน้ตเพิ่ม"
+            maxlength="60"
+          />
+        </div>
+
+        <!-- Who Paid (1-tap pills) -->
+        <div class="block">
+          <div class="block-head">
+            <span class="block-label">คนจ่าย</span>
+          </div>
+          <div id="payer-pills" class="pill-row"></div>
+        </div>
+
+        <!-- Split With (tappable pills, all selected by default) -->
+        <div class="block">
+          <div class="block-head">
+            <span class="block-label">คนหาร <span id="split-preview-inline" class="muted-inline"></span></span>
+            <div class="mode-switch" role="group" aria-label="รูปแบบการหาร">
+              <button type="button" class="mode-btn active" data-split-mode="equal">เท่ากัน</button>
+              <button type="button" class="mode-btn" data-split-mode="shares">สัดส่วน</button>
+              <button type="button" class="mode-btn" data-split-mode="exact">ระบุยอด</button>
+            </div>
+          </div>
+          <div id="split-equal-wrap">
+            <div id="split-pills" class="pill-row"></div>
+            <div class="sub-action-row">
+              <button id="btn-toggle-all" class="text-btn" type="button">ล้าง</button>
+            </div>
+          </div>
+          <div id="shares-inputs" class="shares-list hidden"></div>
+          <div id="exact-inputs" class="exact-list hidden"></div>
+        </div>
+
+        <div id="form-error" class="form-error hidden"></div>
+
+        <button id="btn-save" class="btn-primary" type="submit">บันทึก</button>
+      </form>
+
+      <!-- Expense List -->
+      <section class="list-section">
+        <div class="list-head">
+          <span class="section-label">รายการล่าสุด</span>
+          <span id="list-count-label" class="section-sub"></span>
+        </div>
+        <div id="expenses-list" class="expenses-list"></div>
+      </section>
+    </main>
+
+    <!-- TAB 2: SETTLE UP -->
+    <main id="tab-settle" class="panel">
+      <section class="card">
+        <div class="card-head">
+          <span class="section-label">ยอดที่ต้องโอน</span>
+          <button id="btn-copy-summary" class="text-btn strong" type="button">คัดลอกส่งแชท</button>
+        </div>
+        <div id="transfers-list" class="transfers-list"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <span class="section-label">สรุปแต่ละคน</span>
+        </div>
+        <div id="balances-list" class="balances-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Minimal Settings Modal -->
+  <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="settings-title">ตั้งค่าทริป</h2>
+        <button class="icon-btn" data-close="modal-settings" type="button" aria-label="ปิด">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <form id="form-trip-name" class="setting-group">
+          <label class="block-label" for="settings-trip-name">ชื่อทริป</label>
+          <div class="inline-row">
+            <input id="settings-trip-name" class="input" type="text" required maxlength="50" />
+            <button class="btn-subtle" type="submit">บันทึก</button>
+          </div>
+        </form>
+
+        <div class="divider"></div>
+
+        <div class="setting-group">
+          <span class="block-label">สมาชิกทริปนี้ (<span id="settings-member-count">0</span> คน)</span>
+          <div id="settings-permanent-pills" class="pill-row"></div>
+          <div id="settings-guests" class="members-wrap"></div>
+          <form id="form-add-member" class="inline-row">
+            <input id="input-new-member" class="input" type="text" placeholder="เพิ่มเพื่อนคนอื่น..." maxlength="24" required />
+            <button class="btn-subtle" type="submit">เพิ่ม</button>
+          </form>
+          <div id="settings-error" class="form-error hidden"></div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="setting-group">
+          <span class="block-label">จัดการทริป</span>
+          <div class="actions-wrap">
+            <button id="btn-new-trip" class="btn-subtle" type="button">+ ทริปใหม่</button>
+            <button id="btn-export-trip" class="btn-subtle" type="button">Export JSON</button>
+            <label class="btn-subtle file-label">
+              Import JSON
+              <input id="input-import-trip" type="file" accept="application/json,.json" hidden />
+            </label>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="danger-row">
+          <button id="btn-clear-bills" class="text-btn danger" type="button">ล้างรายการทั้งหมด</button>
+          <button id="btn-delete-trip" class="text-btn danger" type="button">ลบทริปนี้</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

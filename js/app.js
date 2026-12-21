@@ -1,0 +1,1184 @@
+import {
+  CATEGORIES,
+  buildGroupChatSummary,
+  calculateTripSummary,
+  computeExpenseSharesMinor,
+  formatMoney,
+  fromMinorUnits,
+  toMinorUnits,
+} from "./settlement.js";
+import {
+  clearCloudExpenses,
+  deleteCloudExpense,
+  getShareableTripUrl,
+  getTripIdFromUrl,
+  isCloudEnabled,
+  saveCloudExpense,
+  saveTripMeta,
+  setTripIdInUrl,
+  subscribeToTrip,
+} from "./cloud.js";
+import {
+  GUEST_PALETTE,
+  PERMANENT_MEMBERS,
+  createEmptyTrip,
+  defaultTripName,
+  exportTripToFile,
+  loadState,
+  saveState,
+  uid,
+  validateImportedTrip,
+} from "./storage.js";
+
+const PERMANENT_BY_ID = new Map(PERMANENT_MEMBERS.map((m) => [m.id, m]));
+const PERMANENT_BY_NAME = new Map(PERMANENT_MEMBERS.map((m) => [m.name, m]));
+
+function getStyleForTraveler(traveler, fallbackIndex = 0) {
+  const perm = PERMANENT_BY_ID.get(traveler.id) || PERMANENT_BY_NAME.get(traveler.name);
+  const p = perm || GUEST_PALETTE[fallbackIndex % GUEST_PALETTE.length];
+  return `--p-color:${p.color};--p-bg:${p.bg};--p-ink:${p.ink}`;
+}
+
+function getTravelerStyleMap(trip) {
+  const map = new Map();
+  let guestIdx = 0;
+  trip.travelers.forEach((t) => {
+    const isPerm = PERMANENT_BY_ID.has(t.id) || PERMANENT_BY_NAME.has(t.name);
+    map.set(t.id, getStyleForTraveler(t, isPerm ? 0 : guestIdx++));
+  });
+  return map;
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function todayISO() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+// App State
+let state = loadState();
+let activeTab = "bills";
+let selectedCategory = "food";
+let selectedPayerId = null;
+let selectedSplitIds = new Set();
+let splitMode = "equal"; // "equal" | "shares" | "exact"
+let sharesDraft = {};
+let exactDraft = {};
+let toastTimer = null;
+let unsubscribeCloud = null;
+let subscribedTripId = null;
+
+// DOM Refs
+const el = {
+  syncPill: document.getElementById("sync-pill"),
+  tripSelector: document.getElementById("trip-selector"),
+  btnShareTrip: document.getElementById("btn-share-trip"),
+  btnSettings: document.getElementById("btn-settings"),
+
+  summaryStrip: document.getElementById("summary-strip"),
+  statTotal: document.getElementById("stat-total"),
+  statCount: document.getElementById("stat-count"),
+  statAvg: document.getElementById("stat-avg"),
+  badgeTransfers: document.getElementById("badge-transfers"),
+
+  memberSetup: document.getElementById("member-setup"),
+  setupMemberPills: document.getElementById("setup-member-pills"),
+  btnSetupAll: document.getElementById("btn-setup-all"),
+  btnStartTrip: document.getElementById("btn-start-trip"),
+
+  mainNav: document.getElementById("main-nav"),
+  tabs: document.querySelectorAll(".seg-tab"),
+  panels: document.querySelectorAll(".panel"),
+
+  quickForm: document.getElementById("quick-form"),
+  editExpenseId: document.getElementById("edit-expense-id"),
+  inputAmount: document.getElementById("input-amount"),
+  btnCancelEdit: document.getElementById("btn-cancel-edit"),
+  categoryChips: document.getElementById("category-chips"),
+  inputNote: document.getElementById("input-note"),
+  payerPills: document.getElementById("payer-pills"),
+  splitEqualWrap: document.getElementById("split-equal-wrap"),
+  splitPills: document.getElementById("split-pills"),
+  sharesInputs: document.getElementById("shares-inputs"),
+  exactInputs: document.getElementById("exact-inputs"),
+  splitPreviewInline: document.getElementById("split-preview-inline"),
+  btnToggleAll: document.getElementById("btn-toggle-all"),
+  splitModeBtns: document.querySelectorAll("[data-split-mode]"),
+  formError: document.getElementById("form-error"),
+  btnSave: document.getElementById("btn-save"),
+
+  listCountLabel: document.getElementById("list-count-label"),
+  expensesList: document.getElementById("expenses-list"),
+
+  transfersList: document.getElementById("transfers-list"),
+  balancesList: document.getElementById("balances-list"),
+  btnCopySummary: document.getElementById("btn-copy-summary"),
+
+  modalSettings: document.getElementById("modal-settings"),
+  formTripName: document.getElementById("form-trip-name"),
+  settingsTripName: document.getElementById("settings-trip-name"),
+  settingsMemberCount: document.getElementById("settings-member-count"),
+  settingsPermanentPills: document.getElementById("settings-permanent-pills"),
+  settingsGuests: document.getElementById("settings-guests"),
+  formAddMember: document.getElementById("form-add-member"),
+  inputNewMember: document.getElementById("input-new-member"),
+  settingsError: document.getElementById("settings-error"),
+  btnNewTrip: document.getElementById("btn-new-trip"),
+  btnExportTrip: document.getElementById("btn-export-trip"),
+  inputImportTrip: document.getElementById("input-import-trip"),
+  btnClearBills: document.getElementById("btn-clear-bills"),
+  btnDeleteTrip: document.getElementById("btn-delete-trip"),
+
+  toast: document.getElementById("toast"),
+};
+
+function getActiveTrip() {
+  let trip = state.trips.find((t) => t.id === state.activeTripId);
+  if (!trip) {
+    trip = state.trips[0];
+    if (!trip) {
+      trip = createEmptyTrip(defaultTripName());
+      state.trips = [trip];
+    }
+    state.activeTripId = trip.id;
+  }
+  return trip;
+}
+
+function persist() {
+  saveState(state);
+}
+
+async function syncTripMetaToCloud(trip) {
+  if (!isCloudEnabled() || !trip) return;
+  try {
+    await saveTripMeta(trip);
+  } catch (err) {
+    console.error("Cloud sync error:", err);
+    showToast("ซิงก์ข้อมูลไม่สำเร็จ (ลองใหม่อีกครั้ง)");
+  }
+}
+
+async function connectCloudForTrip(tripId) {
+  if (!isCloudEnabled() || !tripId) return;
+  if (subscribedTripId === tripId && unsubscribeCloud) return;
+
+  if (unsubscribeCloud) {
+    unsubscribeCloud();
+    unsubscribeCloud = null;
+  }
+  subscribedTripId = tripId;
+  setTripIdInUrl(tripId);
+
+  try {
+    unsubscribeCloud = await subscribeToTrip(tripId, {
+      onUpdate(cloudTrip) {
+        el.syncPill.classList.remove("hidden");
+        const idx = state.trips.findIndex((t) => t.id === cloudTrip.id);
+        if (idx >= 0) {
+          state.trips[idx] = cloudTrip;
+        } else {
+          state.trips.unshift(cloudTrip);
+        }
+        state.activeTripId = cloudTrip.id;
+        persist();
+        render();
+      },
+      onNotFound() {
+        // Local trip doesn't exist in Firestore yet — push it up if we have it locally
+        const local = state.trips.find((t) => t.id === tripId);
+        if (local) {
+          el.syncPill.classList.remove("hidden");
+          saveTripMeta(local).catch(console.error);
+          (local.expenses || []).forEach((exp) =>
+            saveCloudExpense(local.id, exp).catch(console.error)
+          );
+        } else {
+          showToast("ไม่พบทริปจากลิงก์นี้");
+        }
+      },
+      onError(err) {
+        console.error("Firestore subscription error:", err);
+        showToast("เชื่อมต่อคลาวด์ไม่สำเร็จ");
+      },
+    });
+  } catch (err) {
+    console.error("Failed to subscribe to cloud trip:", err);
+  }
+}
+
+function showToast(msg) {
+  el.toast.textContent = msg;
+  el.toast.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.toast.classList.add("hidden"), 2200);
+}
+
+const SHARE_PRESETS = [0, 1, 2, 3];
+
+function formatShareNum(n) {
+  return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
+}
+
+function resetComposerForTrip(trip, { keepMode = false } = {}) {
+  el.editExpenseId.value = "";
+  el.inputAmount.value = "";
+  el.inputNote.value = "";
+  el.btnCancelEdit.classList.add("hidden");
+  el.btnSave.textContent = "บันทึก";
+  el.formError.classList.add("hidden");
+
+  selectedCategory = "food";
+  if (!selectedPayerId || !trip.travelers.some((t) => t.id === selectedPayerId)) {
+    selectedPayerId = trip.travelers[0]?.id || null;
+  }
+  selectedSplitIds = new Set(trip.travelers.map((t) => t.id));
+  if (!keepMode) splitMode = "equal";
+  sharesDraft = {};
+  exactDraft = {};
+  trip.travelers.forEach((t) => {
+    sharesDraft[t.id] = 1;
+    exactDraft[t.id] = "";
+  });
+}
+
+/* ==================== RENDERING ==================== */
+
+function render() {
+  const trip = getActiveTrip();
+
+  // Header selector
+  el.tripSelector.innerHTML = state.trips
+    .map(
+      (t) =>
+        `<option value="${escapeHtml(t.id)}" ${t.id === trip.id ? "selected" : ""}>${escapeHtml(t.name)}</option>`
+    )
+    .join("");
+
+  // Show member setup screen until user picks members & starts the trip
+  const needsSetup = !trip.ready || trip.travelers.length < 2;
+  el.memberSetup.classList.toggle("hidden", !needsSetup);
+  el.summaryStrip.classList.toggle("hidden", needsSetup);
+  el.mainNav.classList.toggle("hidden", needsSetup);
+  el.panels.forEach((p) => {
+    if (needsSetup) p.classList.remove("active");
+    else p.classList.toggle("active", p.id === `tab-${activeTab}`);
+  });
+
+  if (needsSetup) {
+    renderMemberSetup(trip);
+    return;
+  }
+
+  const summary = calculateTripSummary(trip);
+  const travelerById = new Map(trip.travelers.map((t) => [t.id, t]));
+
+  // Ensure selections stay valid for active trip
+  if (!selectedPayerId || !travelerById.has(selectedPayerId)) {
+    selectedPayerId = trip.travelers[0]?.id || null;
+  }
+  for (const id of Array.from(selectedSplitIds)) {
+    if (!travelerById.has(id)) selectedSplitIds.delete(id);
+  }
+  if (selectedSplitIds.size === 0 && splitMode === "equal") {
+    trip.travelers.forEach((t) => selectedSplitIds.add(t.id));
+  }
+  trip.travelers.forEach((t) => {
+    if (sharesDraft[t.id] === undefined) sharesDraft[t.id] = 1;
+  });
+
+  // Summary strip
+  el.statTotal.textContent = formatMoney(summary.totalSpent, summary.currency);
+  el.statCount.textContent = `${summary.expenseCount} รายการ`;
+  el.statAvg.textContent = `เฉลี่ย ${formatMoney(summary.avgPerPerson, summary.currency)}/คน`;
+
+  if (summary.transfers.length > 0) {
+    el.badgeTransfers.textContent = String(summary.transfers.length);
+    el.badgeTransfers.classList.remove("hidden");
+  } else {
+    el.badgeTransfers.classList.add("hidden");
+  }
+
+  renderComposer(trip);
+  renderExpensesList(trip, travelerById);
+  renderSettle(trip, summary);
+}
+
+function renderMemberSetup(trip) {
+  const chosenIds = new Set(trip.travelers.map((t) => t.id));
+  const allChosen = PERMANENT_MEMBERS.every((m) => chosenIds.has(m.id));
+  el.btnSetupAll.textContent = allChosen ? "ล้างทั้งหมด" : "เลือกทุกคน";
+
+  el.setupMemberPills.innerHTML = PERMANENT_MEMBERS.map((m) => {
+    const active = chosenIds.has(m.id);
+    return `<button type="button" class="pill ${active ? "active" : ""}" style="${getStyleForTraveler(m)}" data-setup-member="${escapeHtml(m.id)}"><span class="person-dot"></span>${escapeHtml(m.name)}</button>`;
+  }).join("");
+
+  const count = trip.travelers.length;
+  el.btnStartTrip.disabled = count < 2;
+  el.btnStartTrip.textContent = count >= 2 ? `เริ่มทริป (${count} คน)` : "เริ่มทริป (เลือกอย่างน้อย 2 คน)";
+}
+
+function renderComposer(trip) {
+  const styleMap = getTravelerStyleMap(trip);
+
+  // Category chips
+  el.categoryChips.querySelectorAll(".chip").forEach((chip) => {
+    chip.classList.toggle("active", chip.dataset.cat === selectedCategory);
+  });
+
+  // Payer pills
+  el.payerPills.innerHTML = trip.travelers
+    .map(
+      (t) =>
+        `<button type="button" class="pill ${t.id === selectedPayerId ? "active" : ""}" style="${styleMap.get(t.id) || ""}" data-payer="${escapeHtml(t.id)}"><span class="person-dot"></span>${escapeHtml(t.name)}</button>`
+    )
+    .join("");
+
+  // Split mode buttons
+  el.splitModeBtns.forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.splitMode === splitMode);
+  });
+
+  el.splitEqualWrap.classList.toggle("hidden", splitMode !== "equal");
+  el.sharesInputs.classList.toggle("hidden", splitMode !== "shares");
+  el.exactInputs.classList.toggle("hidden", splitMode !== "exact");
+
+  if (splitMode === "exact") {
+    el.exactInputs.innerHTML = trip.travelers
+      .map(
+        (t) => `
+        <div class="exact-item ${(parseFloat(exactDraft[t.id]) || 0) > 0 ? "has-val" : ""}" style="${styleMap.get(t.id) || ""}">
+          <span class="inline-person"><span class="person-dot"></span>${escapeHtml(t.name)}</span>
+          <input
+            type="number"
+            inputmode="decimal"
+            step="any"
+            min="0"
+            class="exact-input"
+            data-exact="${escapeHtml(t.id)}"
+            value="${escapeHtml(exactDraft[t.id] ?? "")}"
+            placeholder="0"
+          />
+        </div>`
+      )
+      .join("");
+  } else if (splitMode === "shares") {
+    const amount = parseFloat(el.inputAmount.value) || 0;
+    const totalShares = trip.travelers.reduce((sum, t) => sum + (Number(sharesDraft[t.id]) || 0), 0);
+    const toolbarHtml = `
+      <div class="shares-toolbar">
+        <button type="button" class="text-btn" data-shares-all="1">ทุกคน = 1</button>
+        <button type="button" class="text-btn" data-shares-all="0">ล้างเป็น 0</button>
+      </div>`;
+    const rowsHtml = trip.travelers
+      .map((t) => {
+        const w = Number(sharesDraft[t.id]) || 0;
+        const preview = totalShares > 0 && amount > 0 && w > 0 ? formatMoney((amount * w) / totalShares, trip.currency) : "—";
+        const isCustom = !SHARE_PRESETS.includes(w);
+        const presetBtns = SHARE_PRESETS.map(
+          (val) =>
+            `<button type="button" class="preset-btn ${w === val ? "active" : ""}" data-share-set="${escapeHtml(t.id)}" data-val="${val}">${val}</button>`
+        ).join("");
+        const plusBtn = isCustom
+          ? `<button type="button" class="preset-btn custom-val" data-share-inc="${escapeHtml(t.id)}" title="เพิ่มอีก 1">${formatShareNum(w)}+</button>`
+          : `<button type="button" class="preset-btn" data-share-inc="${escapeHtml(t.id)}" title="เพิ่มอีก 1">+</button>`;
+
+        return `
+          <div class="share-row ${w === 0 ? "is-zero" : ""}" style="${styleMap.get(t.id) || ""}">
+            <div class="share-left">
+              <span class="share-name inline-person"><span class="person-dot"></span>${escapeHtml(t.name)}</span>
+              <span class="share-amount" data-share-preview="${escapeHtml(t.id)}">${preview}</span>
+            </div>
+            <div class="share-presets">
+              ${presetBtns}
+              ${plusBtn}
+            </div>
+          </div>`;
+      })
+      .join("");
+    el.sharesInputs.innerHTML = toolbarHtml + rowsHtml;
+  } else {
+    const allSelected = selectedSplitIds.size === trip.travelers.length;
+    el.btnToggleAll.textContent = allSelected ? "ล้างทั้งหมด" : "เลือกทุกคน";
+    el.splitPills.innerHTML = trip.travelers
+      .map(
+        (t) =>
+          `<button type="button" class="pill ${selectedSplitIds.has(t.id) ? "active" : ""}" style="${styleMap.get(t.id) || ""}" data-split="${escapeHtml(t.id)}"><span class="person-dot"></span>${escapeHtml(t.name)}</button>`
+      )
+      .join("");
+  }
+
+  updateSplitPreview(trip);
+}
+
+function updateSplitPreview(trip) {
+  const amount = parseFloat(el.inputAmount.value) || 0;
+  const currency = trip.currency || "THB";
+  el.splitPreviewInline.classList.remove("status-ok", "status-warn");
+
+  if (splitMode === "exact") {
+    const totalMinor = toMinorUnits(amount, currency);
+    let assignedMinor = 0;
+    for (const t of trip.travelers) {
+      assignedMinor += toMinorUnits(parseFloat(exactDraft[t.id]) || 0, currency);
+    }
+    const diff = totalMinor - assignedMinor;
+    if (amount <= 0) {
+      el.splitPreviewInline.textContent = "";
+    } else if (Math.abs(diff) <= 1) {
+      el.splitPreviewInline.textContent = "· ครบยอด ✓";
+      el.splitPreviewInline.classList.add("status-ok");
+    } else if (diff > 0) {
+      el.splitPreviewInline.textContent = `· ขาด ${formatMoney(fromMinorUnits(diff, currency), currency)}`;
+      el.splitPreviewInline.classList.add("status-warn");
+    } else {
+      el.splitPreviewInline.textContent = `· เกิน ${formatMoney(fromMinorUnits(-diff, currency), currency)}`;
+      el.splitPreviewInline.classList.add("status-warn");
+    }
+    return;
+  }
+
+  if (splitMode === "shares") {
+    const totalShares = trip.travelers.reduce((sum, t) => sum + (Number(sharesDraft[t.id]) || 0), 0);
+    if (totalShares <= 0) {
+      el.splitPreviewInline.textContent = "· เลือกอย่างน้อย 1 ส่วน";
+    } else if (amount > 0) {
+      el.splitPreviewInline.textContent = `· รวม ${formatShareNum(totalShares)} ส่วน (${formatMoney(amount / totalShares, currency)}/ส่วน)`;
+    } else {
+      el.splitPreviewInline.textContent = `· รวม ${formatShareNum(totalShares)} ส่วน`;
+    }
+    trip.travelers.forEach((t) => {
+      const elPrev = el.sharesInputs.querySelector(`[data-share-preview="${CSS.escape(t.id)}"]`);
+      if (elPrev) {
+        const w = Number(sharesDraft[t.id]) || 0;
+        elPrev.textContent = totalShares > 0 && amount > 0 && w > 0 ? formatMoney((amount * w) / totalShares, currency) : "—";
+      }
+    });
+    return;
+  }
+
+  const count = selectedSplitIds.size;
+  if (count === 0) {
+    el.splitPreviewInline.textContent = "· เลือกอย่างน้อย 1 คน";
+  } else if (amount > 0) {
+    el.splitPreviewInline.textContent = `· ${count} คน (${formatMoney(amount / count, currency)}/คน)`;
+  } else {
+    el.splitPreviewInline.textContent = `· ${count} คน`;
+  }
+}
+
+function renderExpensesList(trip, travelerById) {
+  const items = [...trip.expenses].reverse();
+  el.listCountLabel.textContent = items.length ? `${items.length} รายการ` : "";
+
+  if (items.length === 0) {
+    el.expensesList.innerHTML = `<div class="empty-box">ยังไม่มีรายการ — ใส่ยอดแล้วกดบันทึกได้เลย</div>`;
+    return;
+  }
+
+  el.expensesList.innerHTML = items
+    .map((exp) => {
+      const cat = CATEGORIES[exp.category] || CATEGORIES.other;
+      const payerName = travelerById.get(exp.paidBy)?.name || "?";
+      const shares = computeExpenseSharesMinor(exp, trip.currency);
+      const splitIds = Object.keys(shares);
+      const isSettlement = exp.category === "settlement";
+
+      let subText = "";
+      if (isSettlement) {
+        const toName = travelerById.get(splitIds[0])?.name || "?";
+        subText = `${payerName} โอนให้ ${toName}`;
+      } else if (exp.splitMode === "exact") {
+        subText = `${payerName} จ่าย · ระบุยอด ${splitIds.length} คน`;
+      } else if (exp.splitMode === "shares") {
+        const parts = Object.entries(exp.splits || {})
+          .filter(([, w]) => Number(w) > 0)
+          .map(([id, w]) => `${travelerById.get(id)?.name || "?"}×${w}`);
+        subText = `${payerName} จ่าย · สัดส่วน (${parts.join(", ")})`;
+      } else if (splitIds.length === trip.travelers.length) {
+        subText = `${payerName} จ่าย · หารทุกคน`;
+      } else {
+        const names = splitIds.map((id) => travelerById.get(id)?.name).filter(Boolean);
+        subText = `${payerName} จ่าย · หาร ${names.join(", ")}`;
+      }
+
+      const styleMap = getTravelerStyleMap(trip);
+      const payerStyle = styleMap.get(exp.paidBy) || "";
+      return `
+        <div class="expense-row ${isSettlement ? "is-settlement" : ""}">
+          <div class="expense-left">
+            <span class="expense-emoji cat-${escapeHtml(exp.category || "other")}">${cat.icon}</span>
+            <div class="expense-info">
+              <div class="expense-title">${escapeHtml(exp.description)}</div>
+              <div class="expense-sub"><span class="inline-person" style="${payerStyle}"><span class="person-dot"></span></span> ${escapeHtml(subText)}</div>
+            </div>
+          </div>
+          <div class="expense-right">
+            <span class="expense-amount">${formatMoney(exp.amount, trip.currency)}</span>
+            <div class="mini-actions">
+              ${isSettlement ? "" : `<button class="mini-btn" data-edit="${escapeHtml(exp.id)}" type="button">แก้</button>`}
+              <button class="mini-btn" data-del="${escapeHtml(exp.id)}" type="button" aria-label="ลบ">✕</button>
+            </div>
+          </div>
+        </div>`;
+    })
+    .join("");
+}
+
+function renderSettle(trip, summary) {
+  const styleMap = getTravelerStyleMap(trip);
+  if (summary.transfers.length === 0) {
+    el.transfersList.innerHTML = `<div class="all-settled">เคลียร์ยอดครบทุกคนแล้ว ✓</div>`;
+  } else {
+    el.transfersList.innerHTML = summary.transfers
+      .map(
+        (tr) => `
+        <div class="transfer-row">
+          <div class="transfer-who">
+            <span class="inline-person" style="${styleMap.get(tr.fromId) || ""}"><span class="person-dot"></span>${escapeHtml(tr.fromName)}</span><span class="transfer-arrow">→</span><span class="inline-person" style="${styleMap.get(tr.toId) || ""}"><span class="person-dot"></span>${escapeHtml(tr.toName)}</span>
+          </div>
+          <div class="transfer-right">
+            <span class="transfer-amt">${formatMoney(tr.amount, summary.currency)}</span>
+            <button
+              class="btn-subtle"
+              type="button"
+              data-settle-from="${escapeHtml(tr.fromId)}"
+              data-settle-to="${escapeHtml(tr.toId)}"
+              data-settle-amt="${tr.amount}"
+            >โอนแล้ว</button>
+          </div>
+        </div>`
+      )
+      .join("");
+  }
+
+  el.balancesList.innerHTML = summary.balances
+    .map((b) => {
+      const cls = b.net > 0.005 ? "pos" : b.net < -0.005 ? "neg" : "zero";
+      const valText =
+        b.net > 0.005
+          ? `รับคืน ${formatMoney(b.net, summary.currency)}`
+          : b.net < -0.005
+          ? `ต้องจ่าย ${formatMoney(Math.abs(b.net), summary.currency)}`
+          : "ครบแล้ว";
+      return `
+        <div class="balance-row">
+          <div>
+            <div class="balance-name inline-person" style="${styleMap.get(b.id) || ""}"><span class="person-dot"></span>${escapeHtml(b.name)}</div>
+            <div class="balance-sub">จ่ายไป ${formatMoney(b.paid, summary.currency)} · ส่วนของตัวเอง ${formatMoney(b.share, summary.currency)}</div>
+          </div>
+          <div class="balance-val ${cls}">${valText}</div>
+        </div>`;
+    })
+    .join("");
+}
+
+function renderSettingsModal(trip) {
+  el.settingsTripName.value = trip.name;
+  el.settingsMemberCount.textContent = String(trip.travelers.length);
+  el.settingsError.classList.add("hidden");
+
+  const activeIds = new Set(trip.travelers.map((t) => t.id));
+  el.settingsPermanentPills.innerHTML = PERMANENT_MEMBERS.map((m) => {
+    const on = activeIds.has(m.id);
+    return `<button type="button" class="pill ${on ? "active" : ""}" style="${getStyleForTraveler(m)}" data-toggle-perm="${escapeHtml(m.id)}"><span class="person-dot"></span>${escapeHtml(m.name)}</button>`;
+  }).join("");
+
+  const guests = trip.travelers.filter((t) => !PERMANENT_BY_ID.has(t.id));
+  el.settingsGuests.classList.toggle("hidden", guests.length === 0);
+  el.settingsGuests.innerHTML = guests
+    .map(
+      (t) => `
+      <span class="member-tag">
+        ${escapeHtml(t.name)}
+        <button type="button" data-remove-member="${escapeHtml(t.id)}" aria-label="ลบ ${escapeHtml(t.name)}">&times;</button>
+      </span>`
+    )
+    .join("");
+}
+
+/* ==================== EVENTS ==================== */
+
+function bindEvents() {
+  // Member setup screen (tap to toggle permanent members in/out)
+  el.setupMemberPills.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-setup-member]");
+    if (!btn) return;
+    const trip = getActiveTrip();
+    const id = btn.dataset.setupMember;
+    const exists = trip.travelers.some((t) => t.id === id);
+    if (exists) {
+      trip.travelers = trip.travelers.filter((t) => t.id !== id);
+    } else {
+      const m = PERMANENT_BY_ID.get(id);
+      if (m) trip.travelers.push({ id: m.id, name: m.name });
+      // Keep canonical permanent order
+      trip.travelers.sort(
+        (a, b) =>
+          PERMANENT_MEMBERS.findIndex((x) => x.id === a.id) -
+          PERMANENT_MEMBERS.findIndex((x) => x.id === b.id)
+      );
+    }
+    persist();
+    renderMemberSetup(trip);
+  });
+
+  el.btnSetupAll.addEventListener("click", () => {
+    const trip = getActiveTrip();
+    const allChosen = PERMANENT_MEMBERS.every((m) => trip.travelers.some((t) => t.id === m.id));
+    trip.travelers = allChosen ? [] : PERMANENT_MEMBERS.map((m) => ({ id: m.id, name: m.name }));
+    persist();
+    renderMemberSetup(trip);
+  });
+
+  el.btnStartTrip.addEventListener("click", () => {
+    const trip = getActiveTrip();
+    if (trip.travelers.length < 2) return;
+    trip.ready = true;
+    persist();
+    syncTripMetaToCloud(trip);
+    resetComposerForTrip(trip);
+    render();
+    el.inputAmount.focus();
+  });
+
+  // Share trip link
+  el.btnShareTrip.addEventListener("click", async () => {
+    const trip = getActiveTrip();
+    if (!trip) return;
+    if (!isCloudEnabled()) {
+      showToast("ยังไม่ได้ต่อ Firebase (ใส่ config ใน js/firebase-config.js ก่อน)");
+      return;
+    }
+    await syncTripMetaToCloud(trip);
+    const shareUrl = getShareableTripUrl(trip.id);
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `เย๋ร์Pay — ${trip.name}`,
+          text: `มาช่วยกันลงบิลทริป "${trip.name}" ใน เย๋ร์Pay`,
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        // User cancelled or share failed; fall back to copy
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast("คัดลอกลิงก์ทริปแล้ว ส่งเข้าแชทกลุ่มได้เลย!");
+    } catch {
+      window.prompt("คัดลอกลิงก์ทริปนี้:", shareUrl);
+    }
+  });
+
+  // Tabs
+  el.tabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      activeTab = tab.dataset.tab;
+      el.tabs.forEach((t) => {
+        const on = t.dataset.tab === activeTab;
+        t.classList.toggle("active", on);
+        t.setAttribute("aria-selected", String(on));
+      });
+      el.panels.forEach((p) => p.classList.toggle("active", p.id === `tab-${activeTab}`));
+    });
+  });
+
+  // Trip switcher
+  el.tripSelector.addEventListener("change", () => {
+    state.activeTripId = el.tripSelector.value;
+    persist();
+    resetComposerForTrip(getActiveTrip());
+    render();
+    connectCloudForTrip(state.activeTripId);
+  });
+
+  // Amount live preview
+  el.inputAmount.addEventListener("input", () => updateSplitPreview(getActiveTrip()));
+
+  // Category chips
+  el.categoryChips.addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    selectedCategory = chip.dataset.cat;
+    renderComposer(getActiveTrip());
+  });
+
+  // Payer pills
+  el.payerPills.addEventListener("click", (e) => {
+    const pill = e.target.closest("[data-payer]");
+    if (!pill) return;
+    selectedPayerId = pill.dataset.payer;
+    renderComposer(getActiveTrip());
+  });
+
+  // Split pills
+  el.splitPills.addEventListener("click", (e) => {
+    const pill = e.target.closest("[data-split]");
+    if (!pill) return;
+    const id = pill.dataset.split;
+    if (selectedSplitIds.has(id)) selectedSplitIds.delete(id);
+    else selectedSplitIds.add(id);
+    renderComposer(getActiveTrip());
+  });
+
+  // Exact inputs
+  el.exactInputs.addEventListener("input", (e) => {
+    const id = e.target.dataset.exact;
+    if (!id) return;
+    exactDraft[id] = e.target.value;
+    const item = e.target.closest(".exact-item");
+    if (item) item.classList.toggle("has-val", (parseFloat(e.target.value) || 0) > 0);
+    updateSplitPreview(getActiveTrip());
+  });
+
+  // Toggle all / clear
+  el.btnToggleAll.addEventListener("click", () => {
+    const trip = getActiveTrip();
+    if (selectedSplitIds.size === trip.travelers.length) {
+      selectedSplitIds.clear();
+    } else {
+      selectedSplitIds = new Set(trip.travelers.map((t) => t.id));
+    }
+    renderComposer(trip);
+  });
+
+  // Split mode switcher
+  el.splitModeBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      splitMode = btn.dataset.splitMode;
+      el.formError.classList.add("hidden");
+      renderComposer(getActiveTrip());
+    });
+  });
+
+  // Shares 1-tap presets & quick reset
+  el.sharesInputs.addEventListener("click", (e) => {
+    const allBtn = e.target.closest("[data-shares-all]");
+    if (allBtn) {
+      const val = Number(allBtn.dataset.sharesAll);
+      getActiveTrip().travelers.forEach((t) => (sharesDraft[t.id] = val));
+      renderComposer(getActiveTrip());
+      return;
+    }
+    const setBtn = e.target.closest("[data-share-set]");
+    if (setBtn) {
+      sharesDraft[setBtn.dataset.shareSet] = Number(setBtn.dataset.val);
+      renderComposer(getActiveTrip());
+      return;
+    }
+    const incBtn = e.target.closest("[data-share-inc]");
+    if (incBtn) {
+      const id = incBtn.dataset.shareInc;
+      const cur = Math.floor(Number(sharesDraft[id]) || 0);
+      sharesDraft[id] = Math.min(20, cur + 1);
+      renderComposer(getActiveTrip());
+    }
+  });
+
+  // Cancel edit
+  el.btnCancelEdit.addEventListener("click", () => {
+    resetComposerForTrip(getActiveTrip());
+    render();
+  });
+
+  // Save expense
+  el.quickForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const trip = getActiveTrip();
+    const amount = parseFloat(el.inputAmount.value);
+    const showErr = (msg) => {
+      el.formError.textContent = msg;
+      el.formError.classList.remove("hidden");
+    };
+
+    if (!amount || amount <= 0) return showErr("กรุณาใส่จำนวนเงิน");
+    if (!selectedPayerId) return showErr("กรุณาเลือกคนจ่าย");
+
+    const catInfo = CATEGORIES[selectedCategory] || CATEGORIES.other;
+    const description = el.inputNote.value.trim() || catInfo.label;
+
+    const existingExp = el.editExpenseId.value
+      ? trip.expenses.find((x) => x.id === el.editExpenseId.value)
+      : null;
+
+    const expenseData = {
+      id: el.editExpenseId.value || uid("exp"),
+      description,
+      amount: Math.round(amount * 100) / 100,
+      paidBy: selectedPayerId,
+      category: selectedCategory,
+      date: todayISO(),
+      splitMode,
+      createdAt: existingExp?.createdAt || Date.now(),
+    };
+
+    if (splitMode === "exact") {
+      const totalMinor = toMinorUnits(amount, trip.currency);
+      let assignedMinor = 0;
+      const splits = {};
+      for (const t of trip.travelers) {
+        const val = parseFloat(exactDraft[t.id]) || 0;
+        if (val > 0) {
+          splits[t.id] = val;
+          assignedMinor += toMinorUnits(val, trip.currency);
+        }
+      }
+      if (Math.abs(totalMinor - assignedMinor) > 1) {
+        return showErr("ยอดที่ระบุแต่ละคนต้องรวมกันเท่ากับยอดบิล");
+      }
+      expenseData.splits = splits;
+    } else if (splitMode === "shares") {
+      const splits = {};
+      let totalW = 0;
+      for (const t of trip.travelers) {
+        const w = Number(sharesDraft[t.id]) || 0;
+        if (w > 0) {
+          splits[t.id] = w;
+          totalW += w;
+        }
+      }
+      if (totalW <= 0) return showErr("เลือกสัดส่วนอย่างน้อย 1 ส่วน");
+      expenseData.splits = splits;
+    } else {
+      const participants = Array.from(selectedSplitIds);
+      if (participants.length === 0) return showErr("เลือกคนหารอย่างน้อย 1 คน");
+      expenseData.participants = participants;
+    }
+
+    const idx = trip.expenses.findIndex((x) => x.id === expenseData.id);
+    if (idx >= 0) {
+      trip.expenses[idx] = expenseData;
+      showToast("แก้ไขรายการแล้ว");
+    } else {
+      trip.expenses.push(expenseData);
+      showToast(`บันทึก ${formatMoney(expenseData.amount, trip.currency)} แล้ว`);
+    }
+
+    persist();
+    if (isCloudEnabled()) {
+      saveCloudExpense(trip.id, expenseData).catch(console.error);
+    }
+    const lastPayer = selectedPayerId;
+    resetComposerForTrip(trip, { keepMode: true });
+    selectedPayerId = lastPayer; // keep last payer & split mode convenient for rapid entry
+    render();
+    el.inputAmount.focus();
+  });
+
+  // Edit / Delete from list
+  el.expensesList.addEventListener("click", (e) => {
+    const trip = getActiveTrip();
+    const editBtn = e.target.closest("[data-edit]");
+    const delBtn = e.target.closest("[data-del]");
+
+    if (editBtn) {
+      const exp = trip.expenses.find((x) => x.id === editBtn.dataset.edit);
+      if (!exp) return;
+      el.editExpenseId.value = exp.id;
+      el.inputAmount.value = exp.amount;
+      const catLabel = (CATEGORIES[exp.category] || CATEGORIES.other).label;
+      el.inputNote.value = exp.description === catLabel ? "" : exp.description;
+      selectedCategory = exp.category || "food";
+      selectedPayerId = exp.paidBy;
+      splitMode = exp.splitMode || "equal";
+      if (splitMode === "exact") {
+        exactDraft = {};
+        trip.travelers.forEach((t) => (exactDraft[t.id] = exp.splits?.[t.id] ?? ""));
+      } else if (splitMode === "shares") {
+        sharesDraft = {};
+        trip.travelers.forEach((t) => (sharesDraft[t.id] = exp.splits?.[t.id] ?? 0));
+      } else {
+        selectedSplitIds = new Set(exp.participants || []);
+      }
+      el.btnCancelEdit.classList.remove("hidden");
+      el.btnSave.textContent = "อัปเดต";
+      el.formError.classList.add("hidden");
+      renderComposer(trip);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      el.inputAmount.focus();
+    } else if (delBtn) {
+      const delId = delBtn.dataset.del;
+      trip.expenses = trip.expenses.filter((x) => x.id !== delId);
+      persist();
+      if (isCloudEnabled()) {
+        deleteCloudExpense(trip.id, delId).catch(console.error);
+      }
+      render();
+      showToast("ลบรายการแล้ว");
+    }
+  });
+
+  // Mark settlement paid
+  el.transfersList.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-settle-from]");
+    if (!btn) return;
+    const trip = getActiveTrip();
+    const fromId = btn.dataset.settleFrom;
+    const toId = btn.dataset.settleTo;
+    const amount = parseFloat(btn.dataset.settleAmt);
+    const fromName = trip.travelers.find((t) => t.id === fromId)?.name || "";
+    const toName = trip.travelers.find((t) => t.id === toId)?.name || "";
+
+    const settleExpense = {
+      id: uid("settle"),
+      description: `โอนคืน ${fromName} → ${toName}`,
+      amount,
+      paidBy: fromId,
+      category: "settlement",
+      date: todayISO(),
+      splitMode: "equal",
+      participants: [toId],
+      createdAt: Date.now(),
+    };
+    trip.expenses.push(settleExpense);
+    persist();
+    if (isCloudEnabled()) {
+      saveCloudExpense(trip.id, settleExpense).catch(console.error);
+    }
+    render();
+    showToast(`บันทึกการโอน ${formatMoney(amount, trip.currency)} แล้ว`);
+  });
+
+  // Copy summary for LINE / chat
+  el.btnCopySummary.addEventListener("click", async () => {
+    const trip = getActiveTrip();
+    const text = buildGroupChatSummary(trip, calculateTripSummary(trip));
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("คัดลอกสรุปส่งแชทแล้ว");
+    } catch {
+      window.prompt("คัดลอกข้อความนี้:", text);
+    }
+  });
+
+  // Settings Modal
+  el.btnSettings.addEventListener("click", () => {
+    renderSettingsModal(getActiveTrip());
+    el.modalSettings.classList.remove("hidden");
+  });
+
+  document.querySelectorAll("[data-close]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById(btn.dataset.close)?.classList.add("hidden");
+    });
+  });
+
+  el.modalSettings.addEventListener("click", (e) => {
+    if (e.target === el.modalSettings) el.modalSettings.classList.add("hidden");
+  });
+
+  el.formTripName.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const trip = getActiveTrip();
+    const name = el.settingsTripName.value.trim();
+    if (!name) return;
+    trip.name = name;
+    persist();
+    syncTripMetaToCloud(trip);
+    render();
+    showToast("เปลี่ยนชื่อทริปแล้ว");
+  });
+
+  el.formAddMember.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const trip = getActiveTrip();
+    const name = el.inputNewMember.value.trim();
+    if (!name) return;
+    if (trip.travelers.some((t) => t.name === name)) {
+      el.settingsError.textContent = `มี "${name}" อยู่แล้ว`;
+      el.settingsError.classList.remove("hidden");
+      return;
+    }
+    const newPerson = { id: uid("p"), name };
+    trip.travelers.push(newPerson);
+    selectedSplitIds.add(newPerson.id);
+    exactDraft[newPerson.id] = "";
+    el.inputNewMember.value = "";
+    persist();
+    syncTripMetaToCloud(trip);
+    renderSettingsModal(trip);
+    render();
+    showToast(`เพิ่ม ${name} แล้ว`);
+  });
+
+  // Toggle permanent member inside Settings
+  el.settingsPermanentPills.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-toggle-perm]");
+    if (!btn) return;
+    const trip = getActiveTrip();
+    const id = btn.dataset.togglePerm;
+    const exists = trip.travelers.some((t) => t.id === id);
+
+    if (exists) {
+      if (trip.travelers.length <= 2 && trip.ready) {
+        el.settingsError.textContent = "ต้องมีสมาชิกอย่างน้อย 2 คน";
+        el.settingsError.classList.remove("hidden");
+        return;
+      }
+      const used = trip.expenses.some(
+        (exp) =>
+          exp.paidBy === id ||
+          (exp.participants && exp.participants.includes(id)) ||
+          (exp.splits && Object.prototype.hasOwnProperty.call(exp.splits, id))
+      );
+      if (used) {
+        el.settingsError.textContent = "เอาออกไม่ได้เพราะมีชื่ออยู่ในรายการบิลแล้ว";
+        el.settingsError.classList.remove("hidden");
+        return;
+      }
+      trip.travelers = trip.travelers.filter((t) => t.id !== id);
+      selectedSplitIds.delete(id);
+    } else {
+      const m = PERMANENT_BY_ID.get(id);
+      if (m) {
+        trip.travelers.push({ id: m.id, name: m.name });
+        selectedSplitIds.add(m.id);
+        sharesDraft[m.id] = 1;
+        exactDraft[m.id] = "";
+      }
+    }
+    el.settingsError.classList.add("hidden");
+    persist();
+    syncTripMetaToCloud(trip);
+    renderSettingsModal(trip);
+    render();
+  });
+
+  el.settingsGuests.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-remove-member]");
+    if (!btn) return;
+    const trip = getActiveTrip();
+    const id = btn.dataset.removeMember;
+    if (trip.travelers.length <= 2 && trip.ready) {
+      el.settingsError.textContent = "ต้องมีสมาชิกอย่างน้อย 2 คน";
+      el.settingsError.classList.remove("hidden");
+      return;
+    }
+    const used = trip.expenses.some(
+      (exp) =>
+        exp.paidBy === id ||
+        (exp.participants && exp.participants.includes(id)) ||
+        (exp.splits && Object.prototype.hasOwnProperty.call(exp.splits, id))
+    );
+    if (used) {
+      el.settingsError.textContent = "ลบไม่ได้เพราะมีชื่ออยู่ในรายการบิลแล้ว";
+      el.settingsError.classList.remove("hidden");
+      return;
+    }
+    trip.travelers = trip.travelers.filter((t) => t.id !== id);
+    selectedSplitIds.delete(id);
+    persist();
+    syncTripMetaToCloud(trip);
+    renderSettingsModal(trip);
+    render();
+    showToast("ลบสมาชิกแล้ว");
+  });
+
+  el.btnNewTrip.addEventListener("click", () => {
+    const name = window.prompt("ชื่อทริปใหม่:", defaultTripName());
+    if (!name || !name.trim()) return;
+    const trip = createEmptyTrip(name.trim());
+    state.trips.unshift(trip);
+    state.activeTripId = trip.id;
+    persist();
+    syncTripMetaToCloud(trip);
+    connectCloudForTrip(trip.id);
+    resetComposerForTrip(trip);
+    el.modalSettings.classList.add("hidden");
+    render();
+    showToast(`สร้าง "${trip.name}" แล้ว`);
+  });
+
+  el.btnExportTrip.addEventListener("click", () => {
+    exportTripToFile(getActiveTrip());
+    showToast("Export ไฟล์แล้ว");
+  });
+
+  el.inputImportTrip.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const imported = validateImportedTrip(JSON.parse(await file.text()));
+      state.trips.unshift(imported);
+      state.activeTripId = imported.id;
+      persist();
+      resetComposerForTrip(imported);
+      el.modalSettings.classList.add("hidden");
+      render();
+      showToast(`นำเข้า "${imported.name}" แล้ว`);
+    } catch (err) {
+      el.settingsError.textContent = err.message || "นำเข้าไฟล์ไม่สำเร็จ";
+      el.settingsError.classList.remove("hidden");
+    } finally {
+      el.inputImportTrip.value = "";
+    }
+  });
+
+  el.btnClearBills.addEventListener("click", () => {
+    const trip = getActiveTrip();
+    if (!trip.expenses.length) return;
+    if (!window.confirm("ล้างรายการค่าใช้จ่ายทั้งหมดในทริปนี้?")) return;
+    const expIds = trip.expenses.map((x) => x.id);
+    trip.expenses = [];
+    persist();
+    if (isCloudEnabled()) {
+      clearCloudExpenses(trip.id, expIds).catch(console.error);
+    }
+    el.modalSettings.classList.add("hidden");
+    render();
+    showToast("ล้างรายการแล้ว");
+  });
+
+  el.btnDeleteTrip.addEventListener("click", () => {
+    const trip = getActiveTrip();
+    if (!window.confirm(`ลบทริป "${trip.name}"?`)) return;
+    state.trips = state.trips.filter((t) => t.id !== trip.id);
+    if (!state.trips.length) {
+      const fresh = createEmptyTrip(defaultTripName());
+      state.trips = [fresh];
+    }
+    state.activeTripId = state.trips[0].id;
+    persist();
+    connectCloudForTrip(state.activeTripId);
+    resetComposerForTrip(getActiveTrip());
+    el.modalSettings.classList.add("hidden");
+    render();
+    showToast("ลบทริปแล้ว");
+  });
+}
+
+// Init
+function init() {
+  bindEvents();
+
+  const urlTripId = getTripIdFromUrl();
+  if (urlTripId && isCloudEnabled()) {
+    const existing = state.trips.find((t) => t.id === urlTripId);
+    if (existing) {
+      state.activeTripId = existing.id;
+    }
+    resetComposerForTrip(getActiveTrip());
+    render();
+    connectCloudForTrip(urlTripId);
+    return;
+  }
+
+  const trip = getActiveTrip();
+  resetComposerForTrip(trip);
+  render();
+  if (isCloudEnabled()) {
+    connectCloudForTrip(trip.id);
+  }
+}
+
+init();
