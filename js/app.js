@@ -6,7 +6,7 @@ import {
   formatMoney,
   fromMinorUnits,
   toMinorUnits,
-} from "./settlement.js?v=17";
+} from "./settlement.js?v=18";
 import {
   clearCloudExpenses,
   deleteCloudExpense,
@@ -19,7 +19,7 @@ import {
   setTripIdInUrl,
   subscribeToAllTrips,
   subscribeToTrip,
-} from "./cloud.js?v=17";
+} from "./cloud.js?v=18";
 import {
   GUEST_PALETTE,
   PERMANENT_MEMBERS,
@@ -31,7 +31,7 @@ import {
   saveState,
   uid,
   validateImportedTrip,
-} from "./storage.js?v=17";
+} from "./storage.js?v=18";
 
 const THAI_COLLATOR = new Intl.Collator("th");
 
@@ -747,9 +747,9 @@ function renderSettle(trip, summary) {
       const cls = b.net > 0.005 ? "pos" : b.net < -0.005 ? "neg" : "zero";
       const valText =
         b.net > 0.005
-          ? `จะได้รับคืน ${formatMoney(b.net, summary.currency)}`
+          ? `จะได้รับคืนอีก ${formatMoney(b.net, summary.currency)}`
           : b.net < -0.005
-          ? `ต้องจ่าย ${formatMoney(Math.abs(b.net), summary.currency)}`
+          ? `ต้องจ่ายอีก ${formatMoney(Math.abs(b.net), summary.currency)}`
           : "ครบแล้ว";
       return `
         <div class="balance-row">
