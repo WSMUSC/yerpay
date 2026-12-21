@@ -995,6 +995,11 @@ body {
   border-radius: var(--radius-sm);
 }
 
+.transfer-row.is-done {
+  background: var(--positive-bg);
+  border: 1px solid #a7f3d0;
+}
+
 .transfer-who {
   font-size: 14px;
   font-weight: 600;

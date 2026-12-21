@@ -6,7 +6,7 @@ import {
   formatMoney,
   fromMinorUnits,
   toMinorUnits,
-} from "./settlement.js?v=11";
+} from "./settlement.js?v=12";
 import {
   clearCloudExpenses,
   deleteCloudExpense,
@@ -19,7 +19,7 @@ import {
   setTripIdInUrl,
   subscribeToAllTrips,
   subscribeToTrip,
-} from "./cloud.js?v=11";
+} from "./cloud.js?v=12";
 import {
   GUEST_PALETTE,
   PERMANENT_MEMBERS,
@@ -30,7 +30,7 @@ import {
   saveState,
   uid,
   validateImportedTrip,
-} from "./storage.js?v=11";
+} from "./storage.js?v=12";
 
 const THAI_COLLATOR = new Intl.Collator("th");
 
@@ -152,6 +152,9 @@ const el = {
   transfersList: document.getElementById("transfers-list"),
   settleLockNotice: document.getElementById("settle-lock-notice"),
   btnLockToSettle: document.getElementById("btn-lock-to-settle"),
+  completedTransfersCard: document.getElementById("completed-transfers-card"),
+  completedTransfersCount: document.getElementById("completed-transfers-count"),
+  completedTransfersList: document.getElementById("completed-transfers-list"),
   balancesList: document.getElementById("balances-list"),
   btnCopySummary: document.getElementById("btn-copy-summary"),
 
@@ -683,6 +686,37 @@ function renderSettle(trip, summary) {
       )
       .join("");
   }
+
+  // Completed settlements list inside สรุปยอด
+  const travelerById = new Map(trip.travelers.map((t) => [t.id, t]));
+  const completed = [...(trip.expenses || [])]
+    .filter((exp) => exp.category === "settlement")
+    .reverse();
+
+  el.completedTransfersCard.classList.toggle("hidden", completed.length === 0);
+  el.completedTransfersCount.textContent = `${completed.length} รายการ`;
+  el.completedTransfersList.innerHTML = completed
+    .map((exp) => {
+      const toId = Array.isArray(exp.participants) ? exp.participants[0] : Object.keys(exp.splits || {})[0];
+      const fromName = travelerById.get(exp.paidBy)?.name || "?";
+      const toName = travelerById.get(toId)?.name || "?";
+      return `
+        <div class="transfer-row is-done">
+          <div class="transfer-who">
+            <span class="inline-person" style="${styleMap.get(exp.paidBy) || ""}"><span class="person-dot"></span>${escapeHtml(fromName)}</span><span class="transfer-arrow">→</span><span class="inline-person" style="${styleMap.get(toId) || ""}"><span class="person-dot"></span>${escapeHtml(toName)}</span>
+          </div>
+          <div class="transfer-right">
+            ${
+              exp.slipDataUrl
+                ? `<button class="slip-badge-btn" type="button" data-view-slip="${escapeHtml(exp.id)}">🧾 ดูสลิป</button>`
+                : ""
+            }
+            <span class="transfer-amt">${formatMoney(exp.amount, summary.currency)}</span>
+            <button class="mini-btn" type="button" data-undo-settle="${escapeHtml(exp.id)}" title="ยกเลิกการโอน" aria-label="ยกเลิกการโอน">✕</button>
+          </div>
+        </div>`;
+    })
+    .join("");
 
   el.balancesList.innerHTML = summary.balances
     .map((b) => {
@@ -1269,6 +1303,34 @@ function bindEvents() {
     const toName = trip.travelers.find((t) => t.id === toId)?.name || "";
 
     openSettleSlipModal({ fromId, toId, fromName, toName, amount, currency: trip.currency });
+  });
+
+  // View slip or undo a completed transfer inside สรุปยอด
+  el.completedTransfersList.addEventListener("click", (e) => {
+    const trip = getActiveTrip();
+    const slipBtn = e.target.closest("[data-view-slip]");
+    if (slipBtn) {
+      const exp = trip.expenses.find((x) => x.id === slipBtn.dataset.viewSlip);
+      if (exp?.slipDataUrl) {
+        el.viewSlipTitle.textContent = exp.description || "สลิปโอนเงิน";
+        el.viewSlipImg.src = exp.slipDataUrl;
+        el.modalViewSlip.classList.remove("hidden");
+      }
+      return;
+    }
+    const undoBtn = e.target.closest("[data-undo-settle]");
+    if (undoBtn) {
+      if (!window.confirm("ยกเลิกรายการโอนนี้?")) return;
+      const delId = undoBtn.dataset.undoSettle;
+      trip.expenses = trip.expenses.filter((x) => x.id !== delId);
+      persist();
+      if (isCloudEnabled()) {
+        deleteCloudExpense(trip.id, delId).catch(console.error);
+        syncTripMetaToCloud(trip);
+      }
+      render();
+      showToast("ยกเลิกรายการโอนแล้ว");
+    }
   });
 
   // Slip modal interactions

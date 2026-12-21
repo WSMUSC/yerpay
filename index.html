@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body>
   <div class="shell">
@@ -171,6 +171,14 @@
           <button id="btn-lock-to-settle" class="btn-subtle" type="button">ล็อกบิลเพื่อโอน</button>
         </div>
         <div id="transfers-list" class="transfers-list"></div>
+      </section>
+
+      <section id="completed-transfers-card" class="card hidden">
+        <div class="card-head">
+          <span class="section-label">โอนแล้ว</span>
+          <span id="completed-transfers-count" class="section-sub">0 รายการ</span>
+        </div>
+        <div id="completed-transfers-list" class="transfers-list"></div>
       </section>
 
       <section class="card">
@@ -343,6 +351,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=11"></script>
+  <script type="module" src="js/app.js?v=12"></script>
 </body>
 </html>
