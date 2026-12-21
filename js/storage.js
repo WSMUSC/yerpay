@@ -30,12 +30,16 @@ export function uid(prefix = "id") {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
-export function defaultTripName() {
-  return new Date().toLocaleDateString("th-TH", {
+export function formatTripDateName(date = new Date()) {
+  return date.toLocaleDateString("th-TH", {
     day: "numeric",
     month: "short",
     year: "2-digit",
   });
+}
+
+export function defaultTripName() {
+  return formatTripDateName(new Date());
 }
 
 export function createEmptyTrip(name = defaultTripName()) {

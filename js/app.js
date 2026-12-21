@@ -6,7 +6,7 @@ import {
   formatMoney,
   fromMinorUnits,
   toMinorUnits,
-} from "./settlement.js?v=14";
+} from "./settlement.js?v=15";
 import {
   clearCloudExpenses,
   deleteCloudExpense,
@@ -19,18 +19,19 @@ import {
   setTripIdInUrl,
   subscribeToAllTrips,
   subscribeToTrip,
-} from "./cloud.js?v=14";
+} from "./cloud.js?v=15";
 import {
   GUEST_PALETTE,
   PERMANENT_MEMBERS,
   createEmptyTrip,
   defaultTripName,
   exportTripToFile,
+  formatTripDateName,
   loadState,
   saveState,
   uid,
   validateImportedTrip,
-} from "./storage.js?v=14";
+} from "./storage.js?v=15";
 
 const THAI_COLLATOR = new Intl.Collator("th");
 
@@ -93,6 +94,7 @@ let unsubscribeAllTrips = null;
 let subscribedTripId = null;
 let pendingPasscodeAction = null; // "create" | "close" | "reopen"
 let pendingSettlement = null; // { fromId, toId, fromName, toName, amount, slipDataUrl }
+let lastPickedDateLabel = "";
 
 // DOM Refs
 const el = {
@@ -179,6 +181,7 @@ const el = {
   formPasscode: document.getElementById("form-passcode"),
   passcodeTripNameGroup: document.getElementById("passcode-tripname-group"),
   passcodeTripName: document.getElementById("passcode-trip-name"),
+  passcodeTripDate: document.getElementById("passcode-trip-date"),
   inputPasscode: document.getElementById("input-passcode"),
   passcodeError: document.getElementById("passcode-error"),
   btnPasscodeSubmit: document.getElementById("btn-passcode-submit"),
@@ -884,7 +887,10 @@ function openPasscodeModal(action) {
   if (action === "create") {
     el.passcodeTitle.textContent = "สร้างทริปใหม่";
     el.passcodeTripNameGroup.classList.remove("hidden");
-    el.passcodeTripName.value = defaultTripName();
+    const todayLabel = defaultTripName();
+    lastPickedDateLabel = todayLabel;
+    el.passcodeTripName.value = todayLabel;
+    el.passcodeTripDate.value = todayISO();
     el.passcodeTripName.required = true;
     el.btnPasscodeSubmit.textContent = "สร้างทริป";
   } else if (action === "reopen") {
@@ -1027,9 +1033,37 @@ function bindEvents() {
   el.btnReopenBanner.addEventListener("click", toggleTripStatus);
   el.btnLockToSettle.addEventListener("click", toggleTripStatus);
 
-  // Passcode modal backdrop & submit
+  // Passcode modal backdrop, calendar picker & submit
   el.modalPasscode.addEventListener("click", (e) => {
     if (e.target === el.modalPasscode) el.modalPasscode.classList.add("hidden");
+  });
+
+  el.passcodeTripDate.addEventListener("click", () => {
+    if (typeof el.passcodeTripDate.showPicker === "function") {
+      try {
+        el.passcodeTripDate.showPicker();
+      } catch {
+        // Native click handles it
+      }
+    }
+  });
+
+  el.passcodeTripDate.addEventListener("change", () => {
+    const val = el.passcodeTripDate.value;
+    if (!val) return;
+    const [y, m, d] = val.split("-").map(Number);
+    const picked = new Date(y, m - 1, d);
+    const newDateLabel = formatTripDateName(picked);
+    const current = el.passcodeTripName.value.trim();
+
+    if (!current || current === lastPickedDateLabel) {
+      el.passcodeTripName.value = newDateLabel;
+    } else if (lastPickedDateLabel && current.startsWith(lastPickedDateLabel)) {
+      el.passcodeTripName.value = newDateLabel + current.slice(lastPickedDateLabel.length);
+    } else {
+      el.passcodeTripName.value = `${newDateLabel} ${current}`;
+    }
+    lastPickedDateLabel = newDateLabel;
   });
 
   el.formPasscode.addEventListener("submit", (e) => {

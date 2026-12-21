@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=14" />
+  <link rel="stylesheet" href="styles.css?v=15" />
 </head>
 <body>
   <div class="shell">
@@ -293,7 +293,13 @@
       <form id="form-passcode" class="modal-body" autocomplete="off">
         <div id="passcode-tripname-group" class="setting-group hidden">
           <label class="block-label" for="passcode-trip-name">ชื่อทริปใหม่</label>
-          <input id="passcode-trip-name" class="input" type="text" maxlength="50" />
+          <div class="inline-row">
+            <input id="passcode-trip-name" class="input" type="text" maxlength="50" />
+            <label class="calendar-btn" title="เลือกวันที่จากปฏิทิน" aria-label="เลือกวันที่จากปฏิทิน">
+              <span aria-hidden="true">📅</span>
+              <input id="passcode-trip-date" class="calendar-native" type="date" aria-label="เลือกวันที่ทริป" />
+            </label>
+          </div>
         </div>
         <div class="setting-group">
           <label class="block-label" for="input-passcode">รหัสยืนยัน</label>
@@ -358,6 +364,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=14"></script>
+  <script type="module" src="js/app.js?v=15"></script>
 </body>
 </html>
