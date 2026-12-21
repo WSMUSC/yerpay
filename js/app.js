@@ -6,7 +6,7 @@ import {
   formatMoney,
   fromMinorUnits,
   toMinorUnits,
-} from "./settlement.js?v=13";
+} from "./settlement.js?v=14";
 import {
   clearCloudExpenses,
   deleteCloudExpense,
@@ -19,7 +19,7 @@ import {
   setTripIdInUrl,
   subscribeToAllTrips,
   subscribeToTrip,
-} from "./cloud.js?v=13";
+} from "./cloud.js?v=14";
 import {
   GUEST_PALETTE,
   PERMANENT_MEMBERS,
@@ -30,7 +30,7 @@ import {
   saveState,
   uid,
   validateImportedTrip,
-} from "./storage.js?v=13";
+} from "./storage.js?v=14";
 
 const THAI_COLLATOR = new Intl.Collator("th");
 
@@ -225,10 +225,10 @@ function getTripStatusInfo(trip) {
     return { symbol: "🟢", label: "เปิดอยู่", cls: "open", title: "เปิดลงบิลอยู่" };
   }
   if (remaining > 0) {
-    return { symbol: "⏳", label: `รอโอน ${remaining}`, cls: "pending", title: `ล็อกบิลแล้ว · รอโอน ${remaining} ยอด` };
+    return { symbol: "🔒", label: `ล็อก · รอโอน ${remaining}`, cls: "pending", title: `ล็อกบิลแล้ว · รอโอน ${remaining} ยอด` };
   }
   if (expCount > 0) {
-    return { symbol: "✅", label: "โอนครบ", cls: "settled", title: "ปิดทริปและโอนครบแล้ว" };
+    return { symbol: "✅", label: "ปิด · โอนครบ", cls: "settled", title: "ปิดทริปและโอนครบแล้ว" };
   }
   return { symbol: "🔒", label: "ปิดแล้ว", cls: "settled", title: "ปิดทริปแล้ว" };
 }
