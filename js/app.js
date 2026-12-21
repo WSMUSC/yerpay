@@ -70,6 +70,14 @@ function todayISO() {
   return new Date().toISOString().slice(0, 10);
 }
 
+function getTodayPasscode() {
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, "0");
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const yy = String(now.getFullYear()).slice(-2);
+  return `${dd}${mm}${yy}`;
+}
+
 // App State
 let state = loadState();
 let activeTab = "bills";
@@ -83,6 +91,7 @@ let toastTimer = null;
 let unsubscribeCloud = null;
 let unsubscribeAllTrips = null;
 let subscribedTripId = null;
+let pendingPasscodeAction = null; // "create" | "close"
 
 // DOM Refs
 const el = {
@@ -158,6 +167,15 @@ const el = {
   inputImportTrip: document.getElementById("input-import-trip"),
   btnClearBills: document.getElementById("btn-clear-bills"),
   btnDeleteTrip: document.getElementById("btn-delete-trip"),
+
+  modalPasscode: document.getElementById("modal-passcode"),
+  passcodeTitle: document.getElementById("passcode-title"),
+  formPasscode: document.getElementById("form-passcode"),
+  passcodeTripNameGroup: document.getElementById("passcode-tripname-group"),
+  passcodeTripName: document.getElementById("passcode-trip-name"),
+  inputPasscode: document.getElementById("input-passcode"),
+  passcodeError: document.getElementById("passcode-error"),
+  btnPasscodeSubmit: document.getElementById("btn-passcode-submit"),
 
   toast: document.getElementById("toast"),
 };
@@ -732,33 +750,47 @@ function renderTripsModal() {
   el.closedTripsList.innerHTML = closedTrips.map(renderCard).join("");
 }
 
+function openPasscodeModal(action) {
+  pendingPasscodeAction = action;
+  el.inputPasscode.value = "";
+  el.passcodeError.classList.add("hidden");
+
+  if (action === "create") {
+    el.passcodeTitle.textContent = "สร้างทริปใหม่";
+    el.passcodeTripNameGroup.classList.remove("hidden");
+    el.passcodeTripName.value = defaultTripName();
+    el.passcodeTripName.required = true;
+    el.btnPasscodeSubmit.textContent = "สร้างทริป";
+  } else {
+    el.passcodeTitle.textContent = "ยืนยันปิดทริป";
+    el.passcodeTripNameGroup.classList.add("hidden");
+    el.passcodeTripName.required = false;
+    el.btnPasscodeSubmit.textContent = "ปิดทริปนี้";
+  }
+
+  el.modalPasscode.classList.remove("hidden");
+  el.inputPasscode.focus();
+}
+
 function toggleTripStatus() {
   const trip = getActiveTrip();
   if (!trip) return;
-  trip.status = trip.status === "closed" ? "open" : "closed";
+  if (trip.status !== "closed") {
+    openPasscodeModal("close");
+    return;
+  }
+  trip.status = "open";
   persist();
   syncTripMetaToCloud(trip);
   render();
   if (!el.modalSettings.classList.contains("hidden")) {
     renderSettingsModal(trip);
   }
-  showToast(trip.status === "closed" ? "ปิดทริปแล้ว (ดูได้อย่างเดียว)" : "เปิดทริปอีกครั้งแล้ว");
+  showToast("เปิดทริปอีกครั้งแล้ว");
 }
 
 function createNewTripPrompt() {
-  const name = window.prompt("ชื่อทริปใหม่:", defaultTripName());
-  if (!name || !name.trim()) return;
-  const trip = createEmptyTrip(name.trim());
-  state.trips.unshift(trip);
-  state.activeTripId = trip.id;
-  persist();
-  syncTripMetaToCloud(trip);
-  connectCloudForTrip(trip.id);
-  resetComposerForTrip(trip);
-  el.modalSettings.classList.add("hidden");
-  el.modalTrips.classList.add("hidden");
-  render();
-  showToast(`สร้าง "${trip.name}" แล้ว`);
+  openPasscodeModal("create");
 }
 
 /* ==================== EVENTS ==================== */
@@ -873,6 +905,55 @@ function bindEvents() {
   el.btnModalNewTrip.addEventListener("click", createNewTripPrompt);
   el.btnToggleStatus.addEventListener("click", toggleTripStatus);
   el.btnReopenBanner.addEventListener("click", toggleTripStatus);
+
+  // Passcode modal backdrop & submit
+  el.modalPasscode.addEventListener("click", (e) => {
+    if (e.target === el.modalPasscode) el.modalPasscode.classList.add("hidden");
+  });
+
+  el.formPasscode.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const entered = el.inputPasscode.value.trim();
+    if (entered !== getTodayPasscode()) {
+      el.passcodeError.textContent = "รหัสไม่ถูกต้อง";
+      el.passcodeError.classList.remove("hidden");
+      el.inputPasscode.select();
+      return;
+    }
+
+    if (pendingPasscodeAction === "create") {
+      const name = el.passcodeTripName.value.trim();
+      if (!name) {
+        el.passcodeError.textContent = "กรุณาใส่ชื่อทริป";
+        el.passcodeError.classList.remove("hidden");
+        return;
+      }
+      const trip = createEmptyTrip(name);
+      state.trips.unshift(trip);
+      state.activeTripId = trip.id;
+      persist();
+      syncTripMetaToCloud(trip);
+      connectCloudForTrip(trip.id);
+      resetComposerForTrip(trip);
+      el.modalPasscode.classList.add("hidden");
+      el.modalSettings.classList.add("hidden");
+      el.modalTrips.classList.add("hidden");
+      render();
+      showToast(`สร้าง "${trip.name}" แล้ว`);
+    } else if (pendingPasscodeAction === "close") {
+      const trip = getActiveTrip();
+      if (trip) {
+        trip.status = "closed";
+        persist();
+        syncTripMetaToCloud(trip);
+        el.modalPasscode.classList.add("hidden");
+        el.modalSettings.classList.add("hidden");
+        render();
+        showToast("ปิดทริปแล้ว (ดูได้อย่างเดียว)");
+      }
+    }
+    pendingPasscodeAction = null;
+  });
 
   // Amount live preview
   el.inputAmount.addEventListener("input", () => updateSplitPreview(getActiveTrip()));

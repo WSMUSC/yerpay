@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <div class="shell">
@@ -264,9 +264,40 @@
     </div>
   </div>
 
+  <!-- Passcode / Create Trip Modal -->
+  <div id="modal-passcode" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="passcode-title">
+    <div class="modal modal-xs">
+      <div class="modal-head">
+        <h2 id="passcode-title">ยืนยันรหัส</h2>
+        <button class="icon-btn" data-close="modal-passcode" type="button" aria-label="ปิด">&times;</button>
+      </div>
+      <form id="form-passcode" class="modal-body" autocomplete="off">
+        <div id="passcode-tripname-group" class="setting-group hidden">
+          <label class="block-label" for="passcode-trip-name">ชื่อทริปใหม่</label>
+          <input id="passcode-trip-name" class="input" type="text" maxlength="50" />
+        </div>
+        <div class="setting-group">
+          <label class="block-label" for="input-passcode">รหัสยืนยัน</label>
+          <input
+            id="input-passcode"
+            class="input passcode-input"
+            type="password"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            maxlength="6"
+            placeholder="••••••"
+            required
+          />
+        </div>
+        <div id="passcode-error" class="form-error hidden"></div>
+        <button id="btn-passcode-submit" class="btn-primary" type="submit">ยืนยัน</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=6"></script>
+  <script type="module" src="js/app.js?v=7"></script>
 </body>
 </html>

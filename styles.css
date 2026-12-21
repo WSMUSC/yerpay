@@ -1083,6 +1083,18 @@ body {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.16);
 }
 
+.modal-xs {
+  max-width: 340px;
+}
+
+.passcode-input {
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+  font-variant-numeric: tabular-nums;
+}
+
 .modal-head {
   padding: 14px 18px;
   border-bottom: 1px solid var(--border);
