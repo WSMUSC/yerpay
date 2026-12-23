@@ -6,7 +6,7 @@ import {
   formatMoney,
   fromMinorUnits,
   toMinorUnits,
-} from "./settlement.js?v=21";
+} from "./settlement.js?v=22";
 import {
   clearCloudExpenses,
   deleteCloudExpense,
@@ -19,7 +19,7 @@ import {
   setTripIdInUrl,
   subscribeToAllTrips,
   subscribeToTrip,
-} from "./cloud.js?v=21";
+} from "./cloud.js?v=22";
 import {
   GUEST_PALETTE,
   PERMANENT_MEMBERS,
@@ -31,7 +31,7 @@ import {
   saveState,
   uid,
   validateImportedTrip,
-} from "./storage.js?v=21";
+} from "./storage.js?v=22";
 
 const THAI_COLLATOR = new Intl.Collator("th");
 
@@ -88,6 +88,7 @@ let selectedSplitIds = new Set();
 let splitMode = "shares"; // "shares" | "equal" | "exact"
 let sharesDraft = {};
 let exactDraft = {};
+let filterPersonId = null; // null = all people
 let toastTimer = null;
 let unsubscribeCloud = null;
 let unsubscribeAllTrips = null;
@@ -150,6 +151,8 @@ const el = {
   btnSave: document.getElementById("btn-save"),
 
   listCountLabel: document.getElementById("list-count-label"),
+  personFilterPills: document.getElementById("person-filter-pills"),
+  personFilterSummary: document.getElementById("person-filter-summary"),
   expensesList: document.getElementById("expenses-list"),
 
   transfersList: document.getElementById("transfers-list"),
@@ -425,6 +428,9 @@ function render() {
   if (selectedSplitIds.size === 0 && splitMode === "equal") {
     trip.travelers.forEach((t) => selectedSplitIds.add(t.id));
   }
+  if (filterPersonId && !travelerById.has(filterPersonId)) {
+    filterPersonId = null;
+  }
   trip.travelers.forEach((t) => {
     if (sharesDraft[t.id] === undefined) sharesDraft[t.id] = 1;
   });
@@ -442,7 +448,7 @@ function render() {
   }
 
   renderComposer(trip);
-  renderExpensesList(trip, travelerById);
+  renderExpensesList(trip, travelerById, summary);
   renderSettle(trip, summary);
 }
 
@@ -610,12 +616,62 @@ function updateSplitPreview(trip) {
   }
 }
 
-function renderExpensesList(trip, travelerById) {
-  const items = [...trip.expenses].reverse();
+function renderExpensesList(trip, travelerById, summary) {
+  const styleMap = getTravelerStyleMap(trip);
+
+  // Render 1-tap person filter pills
+  el.personFilterPills.innerHTML =
+    `<button type="button" class="filter-pill ${!filterPersonId ? "active" : ""}" data-filter-person="">ทั้งหมด</button>` +
+    trip.travelers
+      .map(
+        (t) =>
+          `<button type="button" class="filter-pill ${filterPersonId === t.id ? "active" : ""}" style="${styleMap.get(t.id) || ""}" data-filter-person="${escapeHtml(t.id)}"><span class="person-dot"></span>${escapeHtml(t.name)}</button>`
+      )
+      .join("");
+
+  // Personal summary bar when a member is selected
+  if (filterPersonId) {
+    const b = summary.balances.find((x) => x.id === filterPersonId);
+    if (b) {
+      const cls = b.net > 0.005 ? "pos" : b.net < -0.005 ? "neg" : "zero";
+      const valText =
+        b.net > 0.005
+          ? `จะได้รับคืนอีก ${formatMoney(b.net, summary.currency)}`
+          : b.net < -0.005
+          ? `ต้องจ่ายอีก ${formatMoney(Math.abs(b.net), summary.currency)}`
+          : "ครบแล้ว";
+      el.personFilterSummary.setAttribute("style", styleMap.get(b.id) || "");
+      el.personFilterSummary.innerHTML = `
+        <div class="person-summary-left">
+          <span class="person-summary-name inline-person"><span class="person-dot"></span>${escapeHtml(b.name)}</span>
+          <span class="person-summary-nums">จ่ายไป ${formatMoney(b.paid, summary.currency)} · ส่วนของตัวเอง ${formatMoney(b.share, summary.currency)}</span>
+        </div>
+        <span class="balance-val ${cls}">${valText}</span>
+      `;
+      el.personFilterSummary.classList.remove("hidden");
+    }
+  } else {
+    el.personFilterSummary.classList.add("hidden");
+  }
+
+  const allItems = [...trip.expenses].reverse();
+  const items = filterPersonId
+    ? allItems.filter((exp) => {
+        if (exp.paidBy === filterPersonId) return true;
+        const shares = computeExpenseSharesMinor(exp, trip.currency);
+        return (shares[filterPersonId] || 0) > 0;
+      })
+    : allItems;
+
   el.listCountLabel.textContent = items.length ? `${items.length} รายการ` : "";
 
   if (items.length === 0) {
-    el.expensesList.innerHTML = `<div class="empty-box">ยังไม่มีรายการ — ใส่ยอดแล้วกดบันทึกได้เลย</div>`;
+    const filterName = filterPersonId ? travelerById.get(filterPersonId)?.name : "";
+    el.expensesList.innerHTML = `<div class="empty-box">${
+      filterName
+        ? `ยังไม่มีรายการของ ${escapeHtml(filterName)}`
+        : "ยังไม่มีรายการ — ใส่ยอดแล้วกดบันทึกได้เลย"
+    }</div>`;
     return;
   }
 
@@ -645,8 +701,14 @@ function renderExpensesList(trip, travelerById) {
         subText = `${payerName} จ่าย · หาร ${names.join(", ")}`;
       }
 
-      const styleMap = getTravelerStyleMap(trip);
       const payerStyle = styleMap.get(exp.paidBy) || "";
+      let personShareHtml = "";
+      if (filterPersonId && !isSettlement && shares[filterPersonId]) {
+        const personName = travelerById.get(filterPersonId)?.name || "";
+        const personAmt = fromMinorUnits(shares[filterPersonId], trip.currency);
+        personShareHtml = `<span class="expense-person-share" style="${styleMap.get(filterPersonId) || ""}">ส่วนของ${escapeHtml(personName)} ${formatMoney(personAmt, trip.currency)}</span>`;
+      }
+
       return `
         <div class="expense-row ${isSettlement ? "is-settlement" : ""}">
           <div class="expense-left">
@@ -662,7 +724,10 @@ function renderExpensesList(trip, travelerById) {
                 ? `<button class="slip-badge-btn" type="button" data-view-slip="${escapeHtml(exp.id)}">🧾 ดูสลิป</button>`
                 : ""
             }
-            <span class="expense-amount">${formatMoney(exp.amount, trip.currency)}</span>
+            <div class="expense-amount-wrap">
+              <span class="expense-amount">${formatMoney(exp.amount, trip.currency)}</span>
+              ${personShareHtml}
+            </div>
             ${
               trip.status === "closed"
                 ? ""
@@ -756,7 +821,7 @@ function renderSettle(trip, summary) {
           ? `ต้องจ่ายอีก ${formatMoney(Math.abs(b.net), summary.currency)}`
           : "ครบแล้ว";
       return `
-        <div class="balance-row">
+        <div class="balance-row" data-jump-person="${escapeHtml(b.id)}" title="แตะเพื่อดูรายการของ ${escapeHtml(b.name)}">
           <div>
             <div class="balance-name inline-person" style="${styleMap.get(b.id) || ""}"><span class="person-dot"></span>${escapeHtml(b.name)}</div>
             <div class="balance-sub">จ่ายไป ${formatMoney(b.paid, summary.currency)} · ส่วนของตัวเอง ${formatMoney(b.share, summary.currency)}</div>
@@ -1327,6 +1392,31 @@ function parseDateInputToThaiLabel(dateInputEl) {
     selectedPayerId = lastPayer; // keep last payer & split mode convenient for rapid entry
     render();
     el.inputAmount.focus();
+  });
+
+  // 1-tap filter by person above expense list
+  el.personFilterPills.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-filter-person]");
+    if (!btn) return;
+    const id = btn.dataset.filterPerson || null;
+    filterPersonId = filterPersonId === id ? null : id;
+    render();
+  });
+
+  // Tap a person in สรุปแต่ละคน to jump to their filtered bills
+  el.balancesList.addEventListener("click", (e) => {
+    const row = e.target.closest("[data-jump-person]");
+    if (!row) return;
+    filterPersonId = row.dataset.jumpPerson;
+    activeTab = "bills";
+    el.tabs.forEach((t) => {
+      const on = t.dataset.tab === activeTab;
+      t.classList.toggle("active", on);
+      t.setAttribute("aria-selected", String(on));
+    });
+    el.panels.forEach((p) => p.classList.toggle("active", p.id === `tab-${activeTab}`));
+    render();
+    el.personFilterPills.scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
 
   // Edit / Delete / View Slip from list

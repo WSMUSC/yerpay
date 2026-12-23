@@ -872,6 +872,84 @@ body {
   gap: 8px;
 }
 
+/* 1-Tap Person Filter */
+.filter-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.filter-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.filter-pill.active {
+  background: var(--p-bg, var(--ink));
+  border-color: var(--p-color, var(--ink));
+  color: var(--p-ink, #ffffff);
+  font-weight: 600;
+}
+
+.person-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: var(--p-bg, var(--surface));
+  border: 1px solid var(--p-color, var(--border));
+  font-size: 12px;
+}
+
+.person-summary-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.person-summary-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--p-ink, var(--ink));
+}
+
+.person-summary-nums {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.expense-amount-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.expense-person-share {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--p-ink, var(--accent-ink));
+  font-variant-numeric: tabular-nums;
+}
+
 .expense-row {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1061,8 +1139,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 2px;
+  padding: 9px 6px;
   border-bottom: 1px solid var(--subtle);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.balance-row:hover {
+  background: var(--bg);
 }
 
 .balance-row:last-child {
