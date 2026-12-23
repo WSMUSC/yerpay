@@ -6,7 +6,7 @@ import {
   formatMoney,
   fromMinorUnits,
   toMinorUnits,
-} from "./settlement.js?v=22";
+} from "./settlement.js?v=23";
 import {
   clearCloudExpenses,
   deleteCloudExpense,
@@ -19,7 +19,7 @@ import {
   setTripIdInUrl,
   subscribeToAllTrips,
   subscribeToTrip,
-} from "./cloud.js?v=22";
+} from "./cloud.js?v=23";
 import {
   GUEST_PALETTE,
   PERMANENT_MEMBERS,
@@ -31,7 +31,7 @@ import {
   saveState,
   uid,
   validateImportedTrip,
-} from "./storage.js?v=22";
+} from "./storage.js?v=23";
 
 const THAI_COLLATOR = new Intl.Collator("th");
 
@@ -644,7 +644,7 @@ function renderExpensesList(trip, travelerById, summary) {
       el.personFilterSummary.innerHTML = `
         <div class="person-summary-left">
           <span class="person-summary-name inline-person"><span class="person-dot"></span>${escapeHtml(b.name)}</span>
-          <span class="person-summary-nums">จ่ายไป ${formatMoney(b.paid, summary.currency)} · ส่วนของตัวเอง ${formatMoney(b.share, summary.currency)}</span>
+          <span class="person-summary-nums">จ่ายไป ${formatMoney(b.paid, summary.currency)} · ใช้ไป ${formatMoney(b.share, summary.currency)}</span>
         </div>
         <span class="balance-val ${cls}">${valText}</span>
       `;
@@ -824,7 +824,7 @@ function renderSettle(trip, summary) {
         <div class="balance-row" data-jump-person="${escapeHtml(b.id)}" title="แตะเพื่อดูรายการของ ${escapeHtml(b.name)}">
           <div>
             <div class="balance-name inline-person" style="${styleMap.get(b.id) || ""}"><span class="person-dot"></span>${escapeHtml(b.name)}</div>
-            <div class="balance-sub">จ่ายไป ${formatMoney(b.paid, summary.currency)} · ส่วนของตัวเอง ${formatMoney(b.share, summary.currency)}</div>
+            <div class="balance-sub">จ่ายไป ${formatMoney(b.paid, summary.currency)} · ใช้ไป ${formatMoney(b.share, summary.currency)}</div>
           </div>
           <div class="balance-val ${cls}">${valText}</div>
         </div>`;

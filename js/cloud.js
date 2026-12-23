@@ -5,7 +5,7 @@
  *   trips/{tripId}/expenses/{expId} -> individual expenses (concurrent-safe)
  */
 
-import { FIREBASE_CONFIG, isCloudConfigured } from "./firebase-config.js?v=22";
+import { FIREBASE_CONFIG, isCloudConfigured } from "./firebase-config.js?v=23";
 
 const FIREBASE_VERSION = "10.14.1";
 
